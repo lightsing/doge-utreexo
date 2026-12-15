@@ -1,0 +1,14 @@
+[package]
+name = "doge-sp1"
+version = "0.3.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+doge-utreexo-driver = { path = "../../driver" }
+doge-utreexo = { path = "../../.." }
+bincode = "1.3"
+sp1-sdk = { version = "=6.10.0", features = ["blocking"] }
+
+[build-dependencies]
+sp1-build = "=6.10.0"
