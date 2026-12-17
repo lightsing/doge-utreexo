@@ -126,8 +126,8 @@ pub struct Witness {
 pub const NO_BIP30_MATCH: u32 = 1 << 31;
 
 /// Parse a minimal positive Core height prefix, ignoring the rest of the script.
-pub fn bip30_candidate(s: &[u8], bip34_height: u32) -> Option<u32> {
-    let h = match *s.first()? {
+fn height_prefix(s: &[u8]) -> Option<u32> {
+    Some(match *s.first()? {
         op @ 0x51..=0x60 => u32::from(op - 0x50),
         n @ 1..=4 => {
             let n = usize::from(n);
@@ -143,8 +143,11 @@ pub fn bip30_candidate(s: &[u8], bip34_height: u32) -> Option<u32> {
             u32::from_le_bytes(le)
         }
         _ => return None,
-    };
-    (h > bip34_height).then_some(h)
+    })
+}
+
+pub fn bip30_candidate(s: &[u8], bip34_height: u32) -> Option<u32> {
+    height_prefix(s).filter(|&h| h > bip34_height)
 }
 
 type CreatedOutput<'a> = (Key, Coin<&'a [u8]>);
@@ -161,7 +164,7 @@ pub fn unspendable(script: &[u8]) -> bool {
 }
 
 /// Derive the ordered delta from the authenticated body. The caller selects
-/// a consensus-accepted tip. No script, PoW or txid absence check here.
+/// a consensus-accepted tip. No script execution, PoW or txid absence check here.
 pub fn changes(raw: &[u8], height: u32, parent: Hash, bip34_height: u32) -> Result<Changes<'_>> {
     let block =
         BlockRef::decode_exact(raw, DecodeLimits::default()).map_err(|_| "block encoding")?;
@@ -181,8 +184,12 @@ pub fn changes(raw: &[u8], height: u32, parent: Hash, bip34_height: u32) -> Resu
             return Err("wrong coinbase position");
         }
         if i == 0 {
-            if (1..bip34_height).contains(&height) {
-                let input = tx.inputs().next().ok_or("missing coinbase input")?;
+            let input = tx.inputs().next().ok_or("missing coinbase input")?;
+            if height >= bip34_height {
+                if height_prefix(input.script_sig()) != Some(height) {
+                    return Err("bad coinbase height");
+                }
+            } else if height != 0 {
                 bip30_safe_until =
                     bip30_candidate(input.script_sig(), bip34_height).unwrap_or(NO_BIP30_MATCH);
             }

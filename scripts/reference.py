@@ -168,6 +168,20 @@ def bip30_bound(script, bip34_height=HEIGHT):
     return 1 << 31
 
 
+def coinbase_bound(script, height, bip34_height):
+    if height < bip34_height:
+        return bip30_bound(script, bip34_height)
+    # Construct Core's CScript() << nHeight independently of the guest parser.
+    if height <= 16:
+        prefix = bytes([0x50 + height])
+    else:
+        width = (height.bit_length() + 8) // 8
+        prefix = bytes([width]) + height.to_bytes(width, "little", signed=True)
+    if not script.startswith(prefix):
+        raise ValueError("bad coinbase height")
+    return 1 << 31
+
+
 def replay(stream, height, bip34_height=HEIGHT, *, genesis=GENESIS[::-1], tip=None):
     """Check an archive against display-order genesis bytes and a hex tip."""
     if tip is None:
@@ -194,10 +208,9 @@ def replay(stream, height, bip34_height=HEIGHT, *, genesis=GENESIS[::-1], tip=No
         transactions = [transaction(block) for _ in range(compact(block))]
         if merkle([tx[0] for tx in transactions]) != header[36:68] or block.read():
             raise ValueError("wrong transaction commitment or unexpected body")
-        if 1 <= h < bip34_height:
-            bound = min(bound, bip30_bound(transactions[0][3], bip34_height))
         if h == 0:
             continue
+        bound = min(bound, coinbase_bound(transactions[0][3], h, bip34_height))
         created = {}
         for i, (txid, inputs, outputs, _) in enumerate(transactions):
             if i:
