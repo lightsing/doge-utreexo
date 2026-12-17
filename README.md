@@ -1,5 +1,7 @@
 # doge-utreexo
 
+English | [简体中文](README.zh-CN.md)
+
 Prove the [Utreexo](https://eprint.iacr.org/2019/611) accumulator stump obtained by replaying a Dogecoin chain from genesis through a verifier-selected, consensus-accepted block.
 
 Every leaf proof attests one or more complete blocks. A recursive `Join` combines two or more consecutive intervals and verifies every child proof inside the guest. Proofs can be extended incrementally as the chain tip advances.
