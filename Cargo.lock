@@ -119,6 +119,7 @@ dependencies = [
  "hex",
  "hex-literal",
  "openvm-sha2",
+ "openvm-sha2-guest",
  "planchet-consensus",
  "postcard",
  "rustreexo",

@@ -1,6 +1,8 @@
 //! Checkpoint-relative UTXO reconstruction. This does not judge chain validity.
+mod node;
 pub mod protocol;
 use hex_literal::hex;
+use node::Node;
 use planchet_consensus::{BlockRef, DecodeLimits};
 use rustreexo::{node_hash::BitcoinNodeHash as Leaf, proof::Proof, stump::Stump};
 use serde::{Deserialize, Serialize};
@@ -267,12 +269,18 @@ impl State {
         Ok(())
     }
     pub fn stump(&self) -> Stump {
+        self.stump_with(|h| h)
+    }
+    fn stump_with<H: rustreexo::node_hash::AccumulatorHash>(
+        &self,
+        wrap: impl Fn(Leaf) -> H,
+    ) -> Stump<H> {
         Stump {
             leaves: self.num_leaves,
             roots: self
                 .roots
                 .iter()
-                .map(|r| r.map_or(Leaf::Empty, Leaf::from))
+                .map(|r| wrap(r.map_or(Leaf::Empty, Leaf::from)))
                 .collect(),
         }
     }
@@ -308,14 +316,17 @@ impl State {
             .spends
             .iter()
             .zip(spent)
-            .map(|(&k, c)| c.leaf(k))
+            .map(|(&k, c)| Node(c.leaf(k)))
             .collect();
-        let added: Vec<_> = delta.creates.map(|(k, c)| c.leaf(k)).collect();
-        let proof = Proof::new(targets, siblings.iter().copied().map(Leaf::from).collect());
+        let added: Vec<_> = delta.creates.map(|(k, c)| Node(c.leaf(k))).collect();
+        let proof = Proof::new_with_hash(
+            targets,
+            siblings.iter().copied().map(|h| Node(h.into())).collect(),
+        );
         // rustreexo recomputes the old peaks during deletion and rejects
         // any that cannot be matched one-to-one against the parent.
         let next = self
-            .stump()
+            .stump_with(Node)
             .modify(&added, &removed, &proof)
             .map_err(|_| "invalid forest update")?;
         let live_utxos = self
@@ -323,15 +334,24 @@ impl State {
             .checked_sub(n as u64)
             .and_then(|x| x.checked_add(added.len() as u64))
             .ok_or("live count overflow")?;
-        *self = Self::from_stump(height, delta.tip, live_utxos, next)?;
+        *self = Self::from_stump_with(height, delta.tip, live_utxos, next, |h| h.0)?;
         Ok(delta.bip30_safe_until)
     }
 
     pub fn from_stump(height: u32, tip: Hash, live_utxos: u64, stump: Stump) -> Result<Self> {
+        Self::from_stump_with(height, tip, live_utxos, stump, |h| h)
+    }
+    fn from_stump_with<H: rustreexo::node_hash::AccumulatorHash>(
+        height: u32,
+        tip: Hash,
+        live_utxos: u64,
+        stump: Stump<H>,
+        unwrap: impl Fn(H) -> Leaf,
+    ) -> Result<Self> {
         let roots = stump
             .roots
             .into_iter()
-            .map(|h| match h {
+            .map(|h| match unwrap(h) {
                 Leaf::Some(b) => Ok(Some(b)),
                 Leaf::Empty => Ok(None),
                 Leaf::Placeholder => Err("unresolved peak"),
