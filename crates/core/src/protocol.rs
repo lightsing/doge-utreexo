@@ -82,7 +82,6 @@ impl Receipt {
         let activation = self.chain.bip34_height;
         if activation >= NO_BIP30_MATCH
             || self.bip30_safe_until <= activation
-            || self.bip30_safe_until <= self.after.height
             || self.bip30_safe_until > NO_BIP30_MATCH
             || (self.before.height.saturating_add(1) >= activation
                 && self.bip30_safe_until != NO_BIP30_MATCH)

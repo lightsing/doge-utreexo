@@ -104,9 +104,8 @@ pub struct Receipt {
     /// Exclusive upper bound for the BIP30 argument. Scan coinbases in
     /// (before.height, after.height] strictly below activation. Take the least
     /// minimally encoded height above activation, or NO_BIP30_MATCH.
-    /// Joins take the minimum and
-    /// require after.height below it. A partial interval cannot establish
-    /// safety for descendants without the rest of the verified history.
+    /// Joins take the minimum without rejecting intervals that extend past it;
+    /// callers decide whether `after.height < bip30_safe_until` suffices.
     pub bip30_safe_until: u32,
 }
 
@@ -173,7 +172,15 @@ pub struct Changes<'a> {
     pub bip30_safe_until: u32,
     pub tip: Hash,
     pub spends: Vec<Key>,
+    pub creates_len: usize,
     pub creates: std::iter::Flatten<std::vec::IntoIter<Option<CreatedOutput<'a>>>>,
+}
+
+fn block_limits() -> DecodeLimits {
+    DecodeLimits {
+        max_outputs: 1_000_000,
+        ..DecodeLimits::default()
+    }
 }
 
 pub fn unspendable(script: &[u8]) -> bool {
@@ -183,17 +190,18 @@ pub fn unspendable(script: &[u8]) -> bool {
 /// Derive the ordered delta from the authenticated body. The caller selects
 /// a consensus-accepted tip. No script execution, PoW or txid absence check here.
 pub fn changes(raw: &[u8], height: u32, parent: Hash, bip34_height: u32) -> Result<Changes<'_>> {
-    let block =
-        BlockRef::decode_exact(raw, DecodeLimits::default()).map_err(|_| "block encoding")?;
+    let block = BlockRef::decode_exact(raw, block_limits()).map_err(|_| "block encoding")?;
     if raw[4..36] != display(parent) {
         return Err("wrong parent");
     }
     let tip = display(double(&raw[..80]));
-    let mut ids = Vec::new();
+    let tx_count = block.tx_count();
+    let mut ids = Vec::with_capacity(tx_count);
     let mut bip30_safe_until = NO_BIP30_MATCH;
     let mut pending = BTreeMap::new();
-    let mut spends = Vec::new();
-    let mut creates = Vec::new();
+    let mut spends = Vec::with_capacity(tx_count.saturating_sub(1));
+    let mut creates = Vec::with_capacity(tx_count);
+    let mut creates_len = 0usize;
     for (i, tx) in block.transactions().enumerate() {
         let id = double(tx.bytes());
         ids.push(id);
@@ -215,6 +223,7 @@ pub fn changes(raw: &[u8], height: u32, parent: Hash, bip34_height: u32) -> Resu
                 let key = (input.previous_txid().to_wire_bytes(), input.vout());
                 if let Some(pos) = pending.remove(&key) {
                     creates[pos] = None;
+                    creates_len -= 1;
                 } else {
                     spends.push(key);
                 }
@@ -234,6 +243,7 @@ pub fn changes(raw: &[u8], height: u32, parent: Hash, bip34_height: u32) -> Resu
                     txout: out.bytes(),
                 },
             )));
+            creates_len += 1;
         }
     }
     if merkle(ids)? != raw[36..68] {
@@ -243,8 +253,14 @@ pub fn changes(raw: &[u8], height: u32, parent: Hash, bip34_height: u32) -> Resu
         bip30_safe_until,
         tip,
         spends,
+        creates_len,
         creates: creates.into_iter().flatten(),
     })
+}
+
+fn valid_target(target: u64, num_leaves: u64) -> bool {
+    let row = target.leading_ones();
+    row < 63 && (target & ((1u64 << (63 - row)) - 1)) < (num_leaves >> row)
 }
 
 fn has_duplicates(targets: &[u64]) -> bool {
@@ -332,6 +348,7 @@ impl State {
         if n != spent.len()
             || n != targets.len()
             || (n == 0 && !siblings.is_empty())
+            || targets.iter().any(|&t| !valid_target(t, self.num_leaves))
             || has_duplicates(&targets)
         {
             return Err("wrong spend witness shape");
@@ -342,7 +359,8 @@ impl State {
             .zip(spent)
             .map(|(&k, c)| Node(c.leaf(k)))
             .collect();
-        let added: Vec<_> = delta.creates.map(|(k, c)| Node(c.leaf(k))).collect();
+        let mut added = Vec::with_capacity(delta.creates_len);
+        added.extend(delta.creates.map(|(k, c)| Node(c.leaf(k))));
         let proof = Proof::new_with_hash(
             targets,
             siblings.iter().copied().map(|h| Node(h.into())).collect(),
