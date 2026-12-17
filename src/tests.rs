@@ -116,7 +116,13 @@ fn joins_require_continuity_and_both_program_bound_children() {
         combined.seal(p)
     );
     assert_eq!(checked, [(p, left.seal(p)), (p, right.seal(p))]);
-    assert_ne!(combined.seal(Program::RiscZero([42; 8])), combined.seal(p));
+    assert_ne!(
+        combined.seal(Program::OpenVm {
+            exe: [42; 32],
+            vm: [42; 32],
+        }),
+        combined.seal(p)
+    );
     assert!(
         job()
             .evaluate(|_, seal| if seal == left.seal(p) {

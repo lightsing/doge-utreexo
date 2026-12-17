@@ -22,16 +22,11 @@ pub const DEMO: Hash = hex!("82bc68038f6034c0596b6e313729793a887fded6e92a31fbdf7
 
 pub fn hash(b: &[u8]) -> Hash {
     // Use the SDK syscall even when Planchet enables sha2's force-soft.
-    #[cfg(all(target_os = "zkvm", feature = "risc0"))]
-    {
-        use risc0_zkvm::sha::{Impl, Sha256};
-        Impl::hash_bytes(b).as_bytes().try_into().unwrap()
-    }
-    #[cfg(all(target_os = "zkvm", feature = "openvm", not(feature = "risc0")))]
+    #[cfg(all(target_os = "zkvm", feature = "openvm"))]
     {
         openvm_sha2::Sha256::digest(b)
     }
-    #[cfg(not(all(target_os = "zkvm", any(feature = "openvm", feature = "risc0"))))]
+    #[cfg(not(all(target_os = "zkvm", feature = "openvm")))]
     {
         use sha2::Digest;
         sha2::Sha256::digest(b).into()

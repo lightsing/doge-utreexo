@@ -8,7 +8,7 @@ out=${1:-/out/release}
 mkdir -p "$out"/{bin,guest,keys,manifests}
 cargo +"$HOST_TOOLCHAIN" build --locked --release
 install -m755 target/release/doge-utreexo "$out/bin/"
-for backend in openvm risc0 sp1; do
+for backend in openvm sp1; do
     bash scripts/backend.sh "$backend" build
     install -m755 "backends/$backend/host/target/release/doge-$backend" "$out/bin/"
 done
@@ -20,17 +20,11 @@ objcopy --strip-all --remove-section .note.gnu.build-id "$out/bin/doge-openvm"
 "$out/bin/doge-openvm" export-vk "$out/keys/openvm.vk"
 install -m644 backends/openvm/guest/target/riscv32im-risc0-zkvm-elf/release/doge-openvm-guest "$out/guest/openvm.elf"
 install -m644 backends/sp1/guest/target/elf-compilation/riscv64im-succinct-zkvm-elf/release/doge-sp1-guest "$out/guest/sp1.elf"
-risc0=backends/risc0/host/target/riscv-guest/doge-risc0/doge-risc0-guest/riscv32im-risc0-zkvm-elf/release/doge-risc0-guest
-install -m644 "$risc0" "$out/guest/risc0.elf"
-install -m644 "$risc0.bin" "$out/guest/risc0.bin"
-install -m755 /opt/risc0/bin/r0vm "$out/bin/"
 {
     cat docker/image.txt
     rustc +"$HOST_TOOLCHAIN" --version
     rustc +"$OPENVM_RUST_TOOLCHAIN" --version
     rustc +succinct --version
-    /root/.risc0/toolchains/v1.97.0-rust-x86_64-unknown-linux-gnu/bin/rustc --version
-    r0vm --version
     protoc --version
     printf 'SOURCE_DATE_EPOCH=%s\n' "$SOURCE_DATE_EPOCH"
 } >"$out/manifests/tools.txt"

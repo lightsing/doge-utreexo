@@ -67,11 +67,12 @@ impl Profile {
     }
 }
 
+// RISC Zero support was dropped due to poor proving performance; prior code is
+// preserved on branch `archive/risc0`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Program {
     OpenVm { exe: Hash, vm: Hash },
     Sp1([u32; 8]),
-    RiscZero([u32; 8]),
 }
 
 #[derive(Serialize, Deserialize)]
