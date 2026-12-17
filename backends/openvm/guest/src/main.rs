@@ -3,7 +3,8 @@ use openvm::io::{read_vec, reveal_bytes32};
 use openvm_verify_stark_guest::{ProofOutput, verify_stark};
 
 fn main() {
-    let request: Request = decode(&read_vec()).unwrap();
+    let input = read_vec();
+    let request: Request<&[u8]> = decode(&input).unwrap();
     let output = request
         .evaluate(|program, seal| {
             let Program::OpenVm { exe, vm } = program else {

@@ -50,7 +50,7 @@ fn block() -> BlockWitness {
 fn empty_or_changed_history_fails() {
     let mut state = State::genesis(GENESIS);
     assert!(
-        execute(Witness {
+        execute(Witness::<Vec<u8>> {
             chain: MAINNET,
             before: state.clone(),
             blocks: vec![]
@@ -95,7 +95,7 @@ fn joins_require_continuity_and_both_program_bound_children() {
     let p = Program::Sp1([42; 8]);
     let job = || Request {
         program: p,
-        job: Job::Join(vec![left.clone(), right.clone()]),
+        job: Job::<Vec<u8>>::Join(vec![left.clone(), right.clone()]),
     };
     let combined = Receipt::join(&[left.clone(), right.clone()]).unwrap();
     let mut checked = vec![];

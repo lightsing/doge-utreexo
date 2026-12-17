@@ -6,7 +6,8 @@ use doge_utreexo_core::{
 use sp1_zkvm::{io, lib::verify::verify_sp1_proof};
 sp1_zkvm::entrypoint!(main);
 pub fn main() {
-    let request: Request = decode(&io::read_vec()).unwrap();
+    let input = io::read_vec();
+    let request: Request<&[u8]> = decode(&input).unwrap();
     let output = request
         .evaluate(|program, seal| {
             let Program::Sp1(key) = program else {

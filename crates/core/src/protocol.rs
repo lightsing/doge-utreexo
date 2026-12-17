@@ -1,7 +1,7 @@
 //! A proof attests a contiguous interval. Batch boundaries and the eventual
 //! final checkpoint do not affect the digest of a reusable intermediate proof.
 use crate::{Hash, NO_BIP30_MATCH, Receipt, Result, Witness, execute, hash};
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde::{Deserialize, Serialize};
 
 // RISC Zero support was dropped due to poor proving performance; prior code is
 // preserved on branch `archive/risc0`.
@@ -12,21 +12,24 @@ pub enum Program {
 }
 
 #[derive(Serialize, Deserialize)]
-pub enum Job {
-    Blocks(Box<Witness>),
+pub enum Job<T = Vec<u8>> {
+    Blocks(Box<Witness<T>>),
     Join(Vec<Receipt>),
 }
 
 #[derive(Serialize, Deserialize)]
-pub struct Request {
+pub struct Request<T = Vec<u8>> {
     pub program: Program,
-    pub job: Job,
+    pub job: Job<T>,
 }
 
 pub fn encode<T: Serialize>(value: &T) -> Vec<u8> {
     postcard::to_allocvec(value).expect("protocol encoding")
 }
-pub fn decode<T: DeserializeOwned>(data: &[u8]) -> Result<T> {
+/// Postcard encodes both byte sequences and byte strings as a varint length
+/// followed by raw bytes. With `Request<&[u8]>`, Serde borrows those bytes
+/// from `data` through the payload type's `Deserialize<'a>` implementation.
+pub fn decode<'a, T: Deserialize<'a>>(data: &'a [u8]) -> Result<T> {
     let (value, rest) = postcard::take_from_bytes(data).map_err(|_| "invalid wire encoding")?;
     if !rest.is_empty() {
         return Err("trailing bytes");
@@ -100,7 +103,7 @@ impl Receipt {
     }
 }
 
-impl Request {
+impl<T: AsRef<[u8]>> Request<T> {
     pub fn evaluate(self, mut verify: impl FnMut(Program, Hash) -> Result<()>) -> Result<Hash> {
         let receipt = match self.job {
             Job::Blocks(w) => execute(*w)?,

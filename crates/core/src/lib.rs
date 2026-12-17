@@ -107,19 +107,19 @@ impl<T: AsRef<[u8]>> Coin<T> {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct BlockWitness {
-    pub raw: Vec<u8>,
+pub struct BlockWitness<T = Vec<u8>> {
+    pub raw: T,
     /// Preimages in transaction input order, excluding in-block spends.
-    pub spent: Vec<Coin>,
+    pub spent: Vec<Coin<T>>,
     pub targets: Vec<u64>,
     pub siblings: Vec<Hash>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct Witness {
+pub struct Witness<T = Vec<u8>> {
     pub chain: Chain,
     pub before: State,
-    pub blocks: Vec<BlockWitness>,
+    pub blocks: Vec<BlockWitness<T>>,
 }
 
 /// One past the largest signed Core height. Neutral element for interval minima.
@@ -286,22 +286,26 @@ impl State {
         }
     }
     /// Apply one block and return its individual BIP30 bound.
-    pub fn advance(&mut self, chain: Chain, block: &BlockWitness) -> Result<u32> {
+    pub fn advance<T: AsRef<[u8]>>(
+        &mut self,
+        chain: Chain,
+        block: &BlockWitness<T>,
+    ) -> Result<u32> {
         self.check(chain.genesis)?;
         self.advance_checked(
             chain,
-            &block.raw,
+            block.raw.as_ref(),
             &block.spent,
             block.targets.clone(),
             &block.siblings,
         )
     }
 
-    fn advance_checked(
+    fn advance_checked<T: AsRef<[u8]>>(
         &mut self,
         chain: Chain,
         raw: &[u8],
-        spent: &[Coin],
+        spent: &[Coin<T>],
         targets: Vec<u64>,
         siblings: &[Hash],
     ) -> Result<u32> {
@@ -379,7 +383,7 @@ impl State {
     }
 }
 
-pub fn execute(w: Witness) -> Result<Receipt> {
+pub fn execute<T: AsRef<[u8]>>(w: Witness<T>) -> Result<Receipt> {
     if w.blocks.is_empty() {
         return Err("empty block batch");
     }
@@ -390,7 +394,7 @@ pub fn execute(w: Witness) -> Result<Receipt> {
     for block in w.blocks {
         bip30_safe_until = bip30_safe_until.min(after.advance_checked(
             chain,
-            &block.raw,
+            block.raw.as_ref(),
             &block.spent,
             block.targets,
             &block.siblings,
