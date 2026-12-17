@@ -2,16 +2,13 @@ use doge_utreexo_core::{Hash, hash, protocol::Program};
 use doge_utreexo_driver::{Engine, Result, run_with_args};
 use openvm_sdk::{
     DeferralInput, F, Sdk, StdIn, VmStarkProof,
-    config::{AggregationSystemParams, AppConfig, DEFAULT_APP_L_SKIP},
+    config::{AggregationSystemParams, AppConfig, default_system_params},
     openvm_circuit::arch::instructions::exe::VmExe,
     prover::DeferralAggProver,
 };
 use openvm_sdk_config::{SdkVmConfig, deferral::SupportedDeferral};
 use openvm_stark_backend::{codec::Encode, p3_field::PrimeField32};
-use openvm_stark_sdk::config::{
-    app_params_with_100_bits_security, baby_bear_poseidon2::Digest,
-    hook_params_with_100_bits_security,
-};
+use openvm_stark_sdk::config::{baby_bear_poseidon2::Digest, hook_params_with_100_bits_security};
 use openvm_transpiler::{elf::Elf, openvm_platform::memory::MEM_SIZE};
 use openvm_verify_stark_circuit::extension::{get_deferral_state, get_raw_deferral_results};
 use openvm_verify_stark_host::{verify_vm_stark_proof_decoded, vk::VmStarkVerifyingKey};
@@ -48,7 +45,7 @@ fn digest_bytes(d: Digest) -> Hash {
 
 impl OpenVm {
     fn setup() -> Result<Self> {
-        let app = app_params_with_100_bits_security(DEFAULT_APP_L_SKIP + 19);
+        let app = default_system_params();
         let agg = AggregationSystemParams::default();
         let system = SdkVmConfig::riscv32().system.config;
         let deferral = DeferralAggProver::verify_stark(
