@@ -1,9 +1,16 @@
 //! A proof attests a contiguous interval. Batch boundaries and the eventual
 //! final checkpoint do not affect the digest of a reusable intermediate proof.
-use crate::{ANCHOR, DEMO, GENESIS, HEIGHT, Hash, Receipt, Result, State, Witness, execute, hash};
+#[cfg(not(target_os = "zkvm"))]
+use crate::{ANCHOR, DEMO, State};
+use crate::{
+    GENESIS, HEIGHT, Hash, NO_BIP30_MATCH, Receipt, Result, Witness, execute, hash,
+    initial_bip30_bound,
+};
+#[cfg(not(target_os = "zkvm"))]
 use hex_literal::hex;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
+#[cfg(not(target_os = "zkvm"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Profile {
     Demo,
@@ -14,6 +21,7 @@ pub enum Profile {
     Custom(u32, Hash),
 }
 
+#[cfg(not(target_os = "zkvm"))]
 impl Profile {
     pub fn target(self) -> (u32, Hash) {
         match self {
@@ -103,23 +111,41 @@ impl Receipt {
     pub fn check_range(&self) -> Result<()> {
         self.before.check()?;
         self.after.check()?;
+        self.check_interval()
+    }
+
+    // Both endpoints must already have passed State::check.
+    pub(super) fn check_interval(&self) -> Result<()> {
         if self.before.height >= self.after.height || self.after.num_leaves < self.before.num_leaves
         {
             return Err("invalid range");
+        }
+        if self.bip30_safe_until <= HEIGHT
+            || self.bip30_safe_until <= self.after.height
+            || self.bip30_safe_until > initial_bip30_bound(self.before.height)
+            || (self.before.height >= HEIGHT - 1 && self.bip30_safe_until != NO_BIP30_MATCH)
+        {
+            return Err("invalid BIP30 bound");
         }
         Ok(())
     }
     pub fn join(left: &Self, right: &Self) -> Result<Self> {
         left.check_range()?;
-        right.check_range()?;
+
         if left.after != right.before {
             return Err("disconnected endpoints");
         }
-        Ok(Self {
+        right.after.check()?;
+        right.check_interval()?;
+        let parent = Self {
             before: left.before.clone(),
             after: right.after.clone(),
-        })
+            bip30_safe_until: left.bip30_safe_until.min(right.bip30_safe_until),
+        };
+        parent.check_interval()?;
+        Ok(parent)
     }
+    #[cfg(not(target_os = "zkvm"))]
     pub fn require_anchor(&self, profile: Profile) -> Result<()> {
         self.check_range()?;
         if self.before != State::genesis()

@@ -11,7 +11,7 @@ from pathlib import Path
 import struct
 import sys
 
-from core_blocks import GENESIS, PREFIXES
+from core_blocks import GENESIS, HEIGHT, PREFIXES
 
 TIPS = {
     1: "82bc68038f6034c0596b6e313729793a887fded6e92a31fbdf70863f89d9bea2",
@@ -91,9 +91,12 @@ def transaction(reader):
     begin = reader.tell()
     reader.read(4)
     inputs = []
+    first_script = None
     for _ in range(compact(reader)):
         inputs.append(struct.unpack("<32sI", reader.read(36)))
-        reader.read(compact(reader))
+        script = reader.read(compact(reader))
+        if first_script is None:
+            first_script = script
         reader.read(4)
     outputs = []
     for _ in range(compact(reader)):
@@ -103,7 +106,7 @@ def transaction(reader):
         output = reader.getvalue()[pos:reader.tell()]
         outputs.append(None if script.startswith(b"\x6a") or len(script) > 10_000 else output)
     reader.read(4)
-    return sha256d(reader.getvalue()[begin:reader.tell()]), inputs, outputs
+    return sha256d(reader.getvalue()[begin:reader.tell()]), inputs, outputs, first_script
 
 
 def merkle(ids):
@@ -146,10 +149,21 @@ def encode_state(state):
 
 
 def receipt(data):
-    return encode_state(data["before"]) + encode_state(data["after"])
+    return (encode_state(data["before"]) + encode_state(data["after"])
+            + varint(data["bip30_safe_until"]))
+
+
+def bip30_bound(script):
+    if script and script[0] in (3, 4):
+        n = script[0]
+        h = int.from_bytes(script[1:n + 1], "little", signed=True)
+        if len(script) > n and h > HEIGHT and (h.bit_length() + 8) // 8 == n:
+            return h
+    return 1 << 31
 
 
 def replay(stream, height):
+    bound = 1 << 31
     slots, live, prev = [], {}, bytes(32)
     for h in range(height + 1):
         number, length = struct.unpack("<II", stream.read(8))
@@ -162,17 +176,19 @@ def replay(stream, height):
         if number != h or header[4:36] != prev:
             raise ValueError("wrong parent or height")
         prev = sha256d(header)
-        if h == 0:
-            if prev != GENESIS:
-                raise ValueError("wrong genesis")
-            continue
+        if h == 0 and prev != GENESIS:
+            raise ValueError("wrong genesis")
         if header[1] & 1:
             skip_auxpow(block)
         transactions = [transaction(block) for _ in range(compact(block))]
         if merkle([tx[0] for tx in transactions]) != header[36:68] or block.read():
             raise ValueError("wrong transaction commitment or unexpected body")
+        if h < HEIGHT:
+            bound = min(bound, bip30_bound(transactions[0][3]))
+        if h == 0:
+            continue
         created = {}
-        for i, (txid, inputs, outputs) in enumerate(transactions):
+        for i, (txid, inputs, outputs, _) in enumerate(transactions):
             if i:
                 for key in inputs:
                     if key in created:
@@ -186,9 +202,12 @@ def replay(stream, height):
         for key, leaf in created.items():
             live[key] = len(slots)
             slots.append(leaf)
+    if height >= bound:
+        raise ValueError("expired BIP30 bound")
     if prev[::-1].hex() != TIPS[height]:
         raise ValueError("wrong prefix tip")
     data = {
+        "bip30_safe_until": bound,
         "before": dict(height=0, block_hash=GENESIS[::-1].hex(), num_leaves=0, live_utxos=0, roots=[]),
         "after": dict(height=height, block_hash=prev[::-1].hex(), num_leaves=len(slots),
                       live_utxos=len(live), roots=list(peaks(slots))),

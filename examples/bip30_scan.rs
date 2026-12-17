@@ -1,26 +1,10 @@
 //! Scan the pinned Dogecoin mainnet prefix from scripts/core_blocks.py.
-use doge_utreexo::{ANCHOR, GENESIS, HEIGHT, display, double};
+use doge_utreexo::{ANCHOR, GENESIS, HEIGHT, bip30_candidate as candidate, display, double};
 use planchet_consensus::{BlockRef, DecodeLimits};
 use std::{
     collections::BTreeMap,
     io::{self, Read},
 };
-
-// Above activation all positive Core heights need three or four script-number bytes.
-fn candidate(s: &[u8]) -> Option<u32> {
-    let &n = s.first()?;
-    if !(3..=4).contains(&n) {
-        return None;
-    }
-    let b = s.get(1..=n as usize)?;
-    if b[b.len() - 1] & 128 != 0 || (b[b.len() - 1] == 0 && b[b.len() - 2] < 128) {
-        return None;
-    }
-    let mut le = [0; 4];
-    le[..b.len()].copy_from_slice(b);
-    let h = u32::from_le_bytes(le);
-    (h > HEIGHT).then_some(h)
-}
 
 fn main() -> io::Result<()> {
     let mut r = io::stdin().lock();

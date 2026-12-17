@@ -15,7 +15,7 @@ struct Producer {
     state: State,
 }
 impl Producer {
-    fn block(&mut self, raw: Vec<u8>) -> Res<BlockWitness> {
+    fn block(&mut self, raw: Vec<u8>) -> Res<(BlockWitness, u32)> {
         let delta = changes(&raw, self.state.height + 1, self.state.tip)?;
         let mut spent = Vec::new();
         let mut removed = Vec::new();
@@ -28,7 +28,14 @@ impl Producer {
         let mut added = Vec::new();
         for (key, coin) in delta.creates {
             added.push(coin.leaf(key));
-            self.coins.insert(key, coin);
+            self.coins.insert(
+                key,
+                Coin {
+                    height: coin.height,
+                    coinbase: coin.coinbase,
+                    txout: coin.txout.to_vec(),
+                },
+            );
         }
         let siblings = proof
             .hashes
@@ -44,7 +51,7 @@ impl Producer {
             targets: proof.targets,
             siblings,
         };
-        self.state.advance(&witness)?;
+        let bound = self.state.advance(&witness)?;
         self.forest.modify(&added, &removed)?;
         if !self
             .forest
@@ -56,7 +63,7 @@ impl Producer {
         {
             return Err("full forest and stateless update differ".into());
         }
-        Ok(witness)
+        Ok((witness, bound))
     }
 }
 fn prepare(
@@ -78,6 +85,7 @@ fn prepare(
     };
     let mut blocks = Vec::new();
     let mut bytes = 0usize;
+    let mut bip30_safe_until = initial_bip30_bound(skip);
     let mut chunk = 0u32;
     let mut before = host.state.clone();
     for h in 0..=end {
@@ -95,13 +103,14 @@ fn prepare(
             }
             continue;
         }
-        let w = host.block(raw).map_err(|e| format!("height {h}: {e}"))?;
+        let (w, bound) = host.block(raw).map_err(|e| format!("height {h}: {e}"))?;
         if h <= skip {
             if h == skip {
                 before = host.state.clone();
             }
             continue;
         }
+        bip30_safe_until = bip30_safe_until.min(bound);
         blocks.push(w);
         bytes += size;
         let cut = batch.map_or(blocks.len() >= 128 || bytes >= 65536, |n| blocks.len() >= n);
@@ -113,7 +122,10 @@ fn prepare(
             let receipt = Receipt {
                 before,
                 after: host.state.clone(),
+                bip30_safe_until,
             };
+            receipt.check_range()?;
+            bip30_safe_until = NO_BIP30_MATCH;
             let data = encode(&witness);
             fs::write(out.join(format!("{chunk:08}.witness")), &data)?;
             fs::write(out.join(format!("{chunk:08}.receipt")), encode(&receipt))?;

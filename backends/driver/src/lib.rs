@@ -207,7 +207,7 @@ fn verify(
     let statement = receipt.statement();
     let s = &receipt.after;
     println!(
-        "verified=true height={} tip={} num_leaves={} live_utxos={} roots={} statement={} seal={}",
+        "verified=true height={} tip={} num_leaves={} live_utxos={} roots={} bip30_safe_until={} statement={} seal={}",
         s.height,
         hex::encode(s.tip),
         s.num_leaves,
@@ -217,12 +217,14 @@ fn verify(
             .map(|r| r.map_or_else(|| "empty".into(), hex::encode))
             .collect::<Vec<_>>()
             .join(","),
+        receipt.bip30_safe_until,
         hex::encode(statement),
         hex::encode(seal)
     );
     if let Some(path) = json_file {
         let mut file = fs::File::create_new(path)?;
         let data = json!({"before":render(&receipt.before),"after":render(&receipt.after),
+            "bip30_safe_until":receipt.bip30_safe_until,
             "statement":hex::encode(statement),"seal":hex::encode(seal),"program_postcard":hex::encode(encode(&program))});
         serde_json::to_writer_pretty(&mut file, &data)?;
         file.write_all(b"\n")?;

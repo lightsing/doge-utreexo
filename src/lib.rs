@@ -4,37 +4,38 @@ use hex_literal::hex;
 use planchet_consensus::{BlockRef, DecodeLimits};
 use rustreexo::{node_hash::BitcoinNodeHash as Leaf, proof::Proof, stump::Stump};
 use serde::{Deserialize, Serialize};
-use sha2::Digest;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 pub type Key = (Hash, u32);
 
 pub type Hash = [u8; 32];
 pub type Result<T> = std::result::Result<T, &'static str>;
 pub const HEIGHT: u32 = 1_034_383;
 // Display order. The consensus constant is NOT the hash of block HEIGHT.
+#[cfg(not(target_os = "zkvm"))]
 pub const CORE_BIP34: Hash =
     hex!("80d1364201e5df97e696c03bdd24dc885e8617b9de51e453c10a4f629b1e797a");
+#[cfg(not(target_os = "zkvm"))]
 pub const ANCHOR: Hash = hex!("251f53c3e66f122347b7667c45aaadfffb52c2a05b8c80edcce68450b639f7f6");
 pub const GENESIS: Hash = hex!("1a91e3dace36e2be3bf030a65679fe821aa1d6ef92e7c9902eb318182c355691");
+#[cfg(not(target_os = "zkvm"))]
 pub const DEMO: Hash = hex!("82bc68038f6034c0596b6e313729793a887fded6e92a31fbdf70863f89d9bea2");
 
-#[cfg(not(all(target_os = "zkvm", feature = "risc0")))]
 pub fn hash(b: &[u8]) -> Hash {
-    #[cfg(all(target_os = "zkvm", feature = "openvm"))]
+    // Use the SDK syscall even when Planchet enables sha2's force-soft.
+    #[cfg(all(target_os = "zkvm", feature = "risc0"))]
+    {
+        use risc0_zkvm::sha::{Impl, Sha256};
+        Impl::hash_bytes(b).as_bytes().try_into().unwrap()
+    }
+    #[cfg(all(target_os = "zkvm", feature = "openvm", not(feature = "risc0")))]
     {
         openvm_sha2::Sha256::digest(b)
     }
-    #[cfg(not(all(target_os = "zkvm", feature = "openvm")))]
+    #[cfg(not(all(target_os = "zkvm", any(feature = "openvm", feature = "risc0"))))]
     {
+        use sha2::Digest;
         sha2::Sha256::digest(b).into()
     }
-}
-// Planchet enables sha2's force-soft feature. Call the guest SHA syscall
-// through the SDK so Cargo feature unification cannot turn it off.
-#[cfg(all(target_os = "zkvm", feature = "risc0"))]
-pub fn hash(b: &[u8]) -> Hash {
-    use risc0_zkvm::sha::{Impl, Sha256};
-    Impl::hash_bytes(b).as_bytes().try_into().unwrap()
 }
 
 pub fn double(b: &[u8]) -> Hash {
@@ -65,7 +66,8 @@ fn merkle(mut layer: Vec<Hash>) -> Result<Hash> {
 }
 
 pub fn coin_leaf(key: Key, height: u32, coinbase: bool, txout: &[u8]) -> Hash {
-    let mut preimage = b"doge-coin/v1".to_vec();
+    let mut preimage = Vec::with_capacity(53 + txout.len());
+    preimage.extend_from_slice(b"doge-coin/v1");
     preimage.extend(key.0);
     preimage.extend(key.1.to_le_bytes());
     preimage.extend(height.to_le_bytes());
@@ -89,18 +91,25 @@ pub struct State {
 pub struct Receipt {
     pub before: State,
     pub after: State,
+    /// Exclusive upper bound for the BIP30 argument. Scan coinbases in
+    /// (before.height, after.height] strictly below HEIGHT, including pinned
+    /// genesis when before.height is zero. Take the least minimally encoded
+    /// height above HEIGHT, or NO_BIP30_MATCH. Joins take the minimum and
+    /// require after.height below it. A partial interval cannot establish
+    /// safety for descendants without the rest of the verified history.
+    pub bip30_safe_until: u32,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct Coin {
+pub struct Coin<T = Vec<u8>> {
     pub height: u32,
     pub coinbase: bool,
-    pub txout: Vec<u8>,
+    pub txout: T,
 }
 
-impl Coin {
+impl<T: AsRef<[u8]>> Coin<T> {
     pub fn leaf(&self, key: Key) -> Leaf {
-        coin_leaf(key, self.height, self.coinbase, &self.txout).into()
+        coin_leaf(key, self.height, self.coinbase, self.txout.as_ref()).into()
     }
 }
 
@@ -119,10 +128,42 @@ pub struct Witness {
     pub blocks: Vec<BlockWitness>,
 }
 
-pub struct Changes {
+/// One past the largest signed Core height. Neutral element for interval minima.
+pub const NO_BIP30_MATCH: u32 = 1 << 31;
+
+/// Genesis is pinned by GENESIS and skipped by the UTXO transition. Include
+/// its coinbase prefix (04 ff ff 00 1d) in the first interval only.
+pub fn initial_bip30_bound(before_height: u32) -> u32 {
+    if before_height == 0 {
+        0x1d00ffff
+    } else {
+        NO_BIP30_MATCH
+    }
+}
+
+/// Above activation all positive Core heights need three or four script-number bytes.
+pub fn bip30_candidate(s: &[u8]) -> Option<u32> {
+    let &n = s.first()?;
+    if !(3..=4).contains(&n) {
+        return None;
+    }
+    let b = s.get(1..=n as usize)?;
+    if b[b.len() - 1] & 128 != 0 || (b[b.len() - 1] == 0 && b[b.len() - 2] < 128) {
+        return None;
+    }
+    let mut le = [0; 4];
+    le[..b.len()].copy_from_slice(b);
+    let h = u32::from_le_bytes(le);
+    (h > HEIGHT).then_some(h)
+}
+
+type CreatedOutput<'a> = (Key, Coin<&'a [u8]>);
+
+pub struct Changes<'a> {
+    pub bip30_safe_until: u32,
     pub tip: Hash,
     pub spends: Vec<Key>,
-    pub creates: Vec<(Key, Coin)>,
+    pub creates: std::iter::Flatten<std::vec::IntoIter<Option<CreatedOutput<'a>>>>,
 }
 
 pub fn unspendable(script: &[u8]) -> bool {
@@ -131,22 +172,30 @@ pub fn unspendable(script: &[u8]) -> bool {
 
 /// Derive the ordered delta from the authenticated body. The caller selects
 /// a consensus-accepted tip. No script, PoW or txid absence check here.
-pub fn changes(raw: &[u8], height: u32, parent: Hash) -> Result<Changes> {
+pub fn changes(raw: &[u8], height: u32, parent: Hash) -> Result<Changes<'_>> {
     let block =
         BlockRef::decode_exact(raw, DecodeLimits::default()).map_err(|_| "block encoding")?;
     if raw[4..36] != display(parent) {
         return Err("wrong parent");
     }
     let tip = display(double(&raw[..80]));
-    let ids: Vec<_> = block.transactions().map(|tx| double(tx.bytes())).collect();
-    if merkle(ids.clone())? != raw[36..68] {
-        return Err("wrong merkle root");
-    }
+    let mut ids = Vec::new();
+    let mut bip30_safe_until = NO_BIP30_MATCH;
     let mut pending = BTreeMap::new();
     let mut spends = Vec::new();
     let mut creates = Vec::new();
-    for (i, (tx, id)) in block.transactions().zip(ids).enumerate() {
-        if i != 0 {
+    for (i, tx) in block.transactions().enumerate() {
+        let id = double(tx.bytes());
+        ids.push(id);
+        if tx.is_coinbase() != (i == 0) {
+            return Err("wrong coinbase position");
+        }
+        if i == 0 {
+            if height < HEIGHT {
+                let input = tx.inputs().next().ok_or("missing coinbase input")?;
+                bip30_safe_until = bip30_candidate(input.script_sig()).unwrap_or(NO_BIP30_MATCH);
+            }
+        } else {
             for input in tx.inputs() {
                 let key = (input.previous_txid().to_wire_bytes(), input.vout());
                 if let Some(pos) = pending.remove(&key) {
@@ -167,16 +216,32 @@ pub fn changes(raw: &[u8], height: u32, parent: Hash) -> Result<Changes> {
                 Coin {
                     height,
                     coinbase: i == 0,
-                    txout: out.bytes().to_vec(),
+                    txout: out.bytes(),
                 },
             )));
         }
     }
+    if merkle(ids)? != raw[36..68] {
+        return Err("wrong merkle root");
+    }
     Ok(Changes {
+        bip30_safe_until,
         tip,
         spends,
-        creates: creates.into_iter().flatten().collect(),
+        creates: creates.into_iter().flatten(),
     })
+}
+
+fn has_duplicates(targets: &[u64]) -> bool {
+    if targets.len() <= 16 {
+        return targets
+            .iter()
+            .enumerate()
+            .any(|(i, t)| targets[..i].contains(t));
+    }
+    let mut sorted = targets.to_vec();
+    sorted.sort_unstable();
+    sorted.windows(2).any(|w| w[0] == w[1])
 }
 
 impl State {
@@ -189,11 +254,17 @@ impl State {
             roots: vec![],
         }
     }
+    // Stump::modify matches old peaks by hash. Only empty peaks may repeat.
     pub fn check(&self) -> Result<()> {
         if self.num_leaves >= 1u64 << 63
             || self.roots.len() != self.num_leaves.count_ones() as usize
             || self.live_utxos > self.num_leaves
             || (self.live_utxos == 0) != self.roots.iter().all(Option::is_none)
+            || self
+                .roots
+                .iter()
+                .enumerate()
+                .any(|(i, r)| r.is_some() && self.roots[..i].contains(r))
             || (self.height == 0 && self != &Self::genesis())
         {
             return Err("malformed stump");
@@ -210,38 +281,46 @@ impl State {
                 .collect(),
         }
     }
-    pub fn advance(&mut self, block: &BlockWitness) -> Result<()> {
+    /// Apply one block and return its individual BIP30 bound.
+    pub fn advance(&mut self, block: &BlockWitness) -> Result<u32> {
         self.check()?;
+        self.advance_checked(
+            &block.raw,
+            &block.spent,
+            block.targets.clone(),
+            &block.siblings,
+        )
+    }
+
+    fn advance_checked(
+        &mut self,
+        raw: &[u8],
+        spent: &[Coin],
+        targets: Vec<u64>,
+        siblings: &[Hash],
+    ) -> Result<u32> {
         let height = self.height.checked_add(1).ok_or("height overflow")?;
-        let delta = changes(&block.raw, height, self.tip)?;
+        let delta = changes(raw, height, self.tip)?;
         let n = delta.spends.len();
-        if n != block.spent.len()
-            || n != block.targets.len()
-            || (n == 0 && !block.siblings.is_empty())
-            || block.targets.iter().collect::<BTreeSet<_>>().len() != n
+        if n != spent.len()
+            || n != targets.len()
+            || (n == 0 && !siblings.is_empty())
+            || has_duplicates(&targets)
         {
             return Err("wrong spend witness shape");
         }
         let removed: Vec<_> = delta
             .spends
             .iter()
-            .zip(&block.spent)
+            .zip(spent)
             .map(|(&k, c)| c.leaf(k))
             .collect();
-        let added: Vec<_> = delta.creates.iter().map(|(k, c)| c.leaf(*k)).collect();
-        let proof = Proof::new(
-            block.targets.clone(),
-            block.siblings.iter().copied().map(Leaf::from).collect(),
-        );
-        let parent = self.stump();
-        if n != 0
-            && !parent
-                .verify(&proof, &removed)
-                .map_err(|_| "invalid spend proof")?
-        {
-            return Err("invalid spend proof");
-        }
-        let next = parent
+        let added: Vec<_> = delta.creates.map(|(k, c)| c.leaf(k)).collect();
+        let proof = Proof::new(targets, siblings.iter().copied().map(Leaf::from).collect());
+        // rustreexo recomputes the old peaks during deletion and rejects
+        // any that cannot be matched one-to-one against the parent.
+        let next = self
+            .stump()
             .modify(&added, &removed, &proof)
             .map_err(|_| "invalid forest update")?;
         let live_utxos = self
@@ -250,7 +329,7 @@ impl State {
             .and_then(|x| x.checked_add(added.len() as u64))
             .ok_or("live count overflow")?;
         *self = Self::from_stump(height, delta.tip, live_utxos, next)?;
-        Ok(())
+        Ok(delta.bip30_safe_until)
     }
 
     pub fn from_stump(height: u32, tip: Hash, live_utxos: u64, stump: Stump) -> Result<Self> {
@@ -279,14 +358,24 @@ pub fn execute(w: Witness) -> Result<Receipt> {
     if w.blocks.is_empty() {
         return Err("empty block batch");
     }
+    w.before.check()?;
     let mut after = w.before.clone();
-    for block in &w.blocks {
-        after.advance(block)?;
+    let mut bip30_safe_until = initial_bip30_bound(after.height);
+    for block in w.blocks {
+        bip30_safe_until = bip30_safe_until.min(after.advance_checked(
+            &block.raw,
+            &block.spent,
+            block.targets,
+            &block.siblings,
+        )?);
     }
-    Ok(Receipt {
+    let receipt = Receipt {
         before: w.before,
         after,
-    })
+        bip30_safe_until,
+    };
+    receipt.check_interval()?;
+    Ok(receipt)
 }
 
 #[cfg(test)]

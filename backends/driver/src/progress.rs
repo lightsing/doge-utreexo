@@ -109,6 +109,7 @@ mod tests {
 
     fn node(from: u32, to: u32) -> Node {
         let receipt = Receipt {
+            bip30_safe_until: doge_utreexo::initial_bip30_bound(from),
             before: State {
                 height: from,
                 ..State::genesis()

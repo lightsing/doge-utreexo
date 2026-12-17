@@ -9,10 +9,12 @@ serde = { version = "1", features = ["derive"] }
 postcard = { version = "1", default-features = false, features = ["alloc"] }
 planchet-consensus = { git = "https://github.com/DogeOS69/planchet.git", rev = "e7e341264764dbfe2b073f13588f06d514f07af5" }
 sha2 = "0.10"
-hex = "0.4"
 hex-literal = "0.4"
 
 rustreexo = { version = "=0.7.0", default-features = false }
+
+[target.'cfg(not(target_os = "zkvm"))'.dependencies]
+hex = "0.4"
 
 [features]
 openvm = ["dep:openvm-sha2"]

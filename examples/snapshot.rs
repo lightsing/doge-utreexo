@@ -11,6 +11,7 @@ use std::{
 type Res<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 fn snapshot(mut archive: impl Read, profile: Profile) -> Res<Receipt> {
     let (height, tip) = profile.target();
+    let mut bip30_safe_until = initial_bip30_bound(0);
     let mut coins = BTreeMap::new();
     let (mut count, mut parent, mut size) = (0u64, GENESIS, 0u64);
     for h in 0..=height {
@@ -30,6 +31,7 @@ fn snapshot(mut archive: impl Read, profile: Profile) -> Res<Receipt> {
             continue;
         }
         let delta = changes(&raw, h, parent)?;
+        bip30_safe_until = bip30_safe_until.min(delta.bip30_safe_until);
         for key in delta.spends {
             coins.remove(&key).ok_or("missing spend")?;
         }
@@ -49,6 +51,7 @@ fn snapshot(mut archive: impl Read, profile: Profile) -> Res<Receipt> {
         positions::roots(&stump)
     );
     Ok(Receipt {
+        bip30_safe_until,
         before: State::genesis(),
         after: State::from_stump(height, tip, live, stump)?,
     })

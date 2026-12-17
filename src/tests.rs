@@ -92,10 +92,12 @@ fn joins_require_continuity_and_both_program_bound_children() {
     let left = Receipt {
         before: State::genesis(),
         after: first.clone(),
+        bip30_safe_until: 486_604_799,
     };
     let right = Receipt {
         before: first,
         after: second,
+        bip30_safe_until: 1_386_474_933,
     };
     let p = Program::Sp1([42; 8]);
     let job = || Request {
