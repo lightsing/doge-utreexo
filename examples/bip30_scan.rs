@@ -31,7 +31,7 @@ fn main() -> io::Result<()> {
             assert_eq!(tx.is_coinbase(), pos == 0);
             let id = double(tx.bytes());
             ids.push((id, h));
-            if pos != 0 {
+            if h == 0 || pos != 0 {
                 continue;
             }
             let s = tx.inputs().next().unwrap().script_sig();
@@ -40,7 +40,7 @@ fn main() -> io::Result<()> {
                 continue;
             }
             *counts.entry(s[0]).or_insert(0u64) += 1;
-            if let Some(y) = candidate(s) {
+            if let Some(y) = candidate(s, HEIGHT) {
                 candidates.push((y, h, id, tx.outputs().map(|o| o.value()).sum::<u64>()));
             }
         }
@@ -85,9 +85,12 @@ fn main() -> io::Result<()> {
 
 #[test]
 fn exact_script_number_prefix() {
-    assert_eq!(candidate(&[3, 0x90, 0xc8, 0x0f, 0x99]), Some(HEIGHT + 1));
-    assert_eq!(candidate(&[3, 0x8f, 0xc8, 0x0f]), None);
-    assert_eq!(candidate(&[4, 0, 0, 128, 0]), Some(8388608));
+    assert_eq!(
+        candidate(&[3, 0x90, 0xc8, 0x0f, 0x99], HEIGHT),
+        Some(HEIGHT + 1)
+    );
+    assert_eq!(candidate(&[3, 0x8f, 0xc8, 0x0f], HEIGHT), None);
+    assert_eq!(candidate(&[4, 0, 0, 128, 0], HEIGHT), Some(8388608));
     for s in [
         &[4, 0, 0, 1, 0][..],
         &[3, 1, 2, 128],
@@ -95,6 +98,6 @@ fn exact_script_number_prefix() {
         &[76, 3, 1, 2, 3],
         &[4, 0, 0, 0, 128],
     ] {
-        assert_eq!(candidate(s), None);
+        assert_eq!(candidate(s, HEIGHT), None);
     }
 }

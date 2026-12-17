@@ -11,9 +11,10 @@ use std::{
 type Res<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 fn snapshot(mut archive: impl Read, profile: Profile) -> Res<Receipt> {
     let (height, tip) = profile.target();
-    let mut bip30_safe_until = initial_bip30_bound(0);
+    let chain = profile.chain();
+    let mut bip30_safe_until = NO_BIP30_MATCH;
     let mut coins = BTreeMap::new();
-    let (mut count, mut parent, mut size) = (0u64, GENESIS, 0u64);
+    let (mut count, mut parent, mut size) = (0u64, chain.genesis, 0u64);
     for h in 0..=height {
         let mut header = [0; 8];
         archive.read_exact(&mut header)?;
@@ -25,12 +26,12 @@ fn snapshot(mut archive: impl Read, profile: Profile) -> Res<Receipt> {
         archive.read_exact(&mut raw)?;
         size += len as u64 + 8;
         if h == 0 {
-            if display(double(&raw[..80])) != GENESIS {
+            if display(double(&raw[..80])) != chain.genesis {
                 return Err("wrong genesis".into());
             }
             continue;
         }
-        let delta = changes(&raw, h, parent)?;
+        let delta = changes(&raw, h, parent, chain.bip34_height)?;
         bip30_safe_until = bip30_safe_until.min(delta.bip30_safe_until);
         for key in delta.spends {
             coins.remove(&key).ok_or("missing spend")?;
@@ -51,9 +52,10 @@ fn snapshot(mut archive: impl Read, profile: Profile) -> Res<Receipt> {
         positions::roots(&stump)
     );
     Ok(Receipt {
+        chain,
         bip30_safe_until,
-        before: State::genesis(),
-        after: State::from_stump(height, tip, live, stump)?,
+        before: State::genesis(chain.genesis),
+        after: State::from_stump(chain, height, tip, live, stump)?,
     })
 }
 fn main() -> Res<()> {

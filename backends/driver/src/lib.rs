@@ -76,11 +76,15 @@ fn reduce(
     prefix: Option<Node>,
 ) -> Result<Node> {
     let count: u32 = fs::read_to_string(dir.join("count"))?.trim().parse()?;
-    let initial = prefix
-        .as_ref()
-        .map_or_else(State::genesis, |n| n.receipt.after.clone());
-    if input_receipt(dir, 0)?.before != initial
-        || count == 0
+    let initial = prefix.as_ref().map_or_else(
+        || State::genesis(profile.chain().genesis),
+        |n| n.receipt.after.clone(),
+    );
+    if count == 0
+        || prefix
+            .as_ref()
+            .is_some_and(|n| n.receipt.chain != profile.chain())
+        || input_receipt(dir, 0)?.before != initial
         || (
             input_receipt(dir, count - 1)?.after.height,
             input_receipt(dir, count - 1)?.after.tip,
@@ -105,7 +109,7 @@ fn reduce(
         prefix,
         |engine, i| {
             let receipt = input_receipt(dir, i)?;
-            if receipt.before != state {
+            if receipt.chain != profile.chain() || receipt.before != state {
                 return Err("wrong input order".into());
             }
             state = receipt.after.clone();
@@ -178,7 +182,7 @@ fn load(engine: &impl Engine, dir: &Path) -> Result<Node> {
     let start = Instant::now();
     engine.verify(&proof, receipt.seal(engine.program()))?;
     receipt.check_range()?;
-    if receipt.before != State::genesis() {
+    if receipt.before != State::genesis(receipt.chain.genesis) {
         return Err("prefix does not start at genesis".into());
     }
     println!(
@@ -224,9 +228,18 @@ fn verify(
     );
     if let Some(path) = json_file {
         let mut file = fs::File::create_new(path)?;
-        let data = json!({"before":render(&receipt.before),"after":render(&receipt.after),
-            "bip30_safe_until":receipt.bip30_safe_until,
-            "statement":hex::encode(statement),"seal":hex::encode(seal),"program_postcard":hex::encode(encode(&program))});
+        let data = json!({
+            "chain": {
+                "genesis": hex::encode(receipt.chain.genesis),
+                "bip34_height": receipt.chain.bip34_height,
+            },
+            "before": render(&receipt.before),
+            "after": render(&receipt.after),
+            "bip30_safe_until": receipt.bip30_safe_until,
+            "statement": hex::encode(statement),
+            "seal": hex::encode(seal),
+            "program_postcard": hex::encode(encode(&program)),
+        });
         serde_json::to_writer_pretty(&mut file, &data)?;
         file.write_all(b"\n")?;
     }
@@ -239,11 +252,11 @@ fn verify(
         if receipt.require_anchor(other).is_ok() {
             return Err("accepted wrong checkpoint".into());
         }
-        receipt.after.roots[0] = if receipt.after.roots[0].is_some() {
-            None
+        if let Some(root) = receipt.after.roots.first_mut() {
+            *root = if root.is_some() { None } else { Some([0; 32]) };
         } else {
-            Some([0; 32])
-        };
+            receipt.after.roots.push(None);
+        }
         if engine.verify(&proof, receipt.seal(program)).is_ok() {
             return Err("accepted substituted roots".into());
         }

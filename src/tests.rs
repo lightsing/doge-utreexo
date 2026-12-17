@@ -60,9 +60,10 @@ fn block() -> BlockWitness {
 }
 #[test]
 fn empty_or_changed_history_fails() {
-    let mut state = State::genesis();
+    let mut state = State::genesis(GENESIS);
     assert!(
         execute(Witness {
+            chain: Chain::MAINNET,
             before: state.clone(),
             blocks: vec![]
         })
@@ -70,31 +71,35 @@ fn empty_or_changed_history_fails() {
     );
     let mut b = block();
     b.raw[5] ^= 1;
-    assert!(state.advance(&b).is_err());
+    assert!(state.advance(Chain::MAINNET, &b).is_err());
     let mut b = block();
     *b.raw.last_mut().unwrap() ^= 1;
-    assert!(state.advance(&b).is_err());
+    assert!(state.advance(Chain::MAINNET, &b).is_err());
     let mut b = block();
     b.siblings.push([0; 32]);
-    assert!(state.advance(&b).is_err());
-    state.advance(&block()).unwrap();
+    assert!(state.advance(Chain::MAINNET, &b).is_err());
+    state.advance(Chain::MAINNET, &block()).unwrap();
     assert_eq!(state.tip, DEMO);
     assert_eq!((state.live_utxos, state.num_leaves), (1, 1));
 }
 
 #[test]
 fn joins_require_continuity_and_both_program_bound_children() {
-    let mut first = State::genesis();
-    first.advance(&block()).unwrap();
+    let mut first = State::genesis(GENESIS);
+    first.advance(Chain::MAINNET, &block()).unwrap();
     let mut second = first.clone();
     let raw = bytes(include_str!("../fixtures/2.hex"));
-    second.advance(&BlockWitness { raw, ..block() }).unwrap();
+    second
+        .advance(Chain::MAINNET, &BlockWitness { raw, ..block() })
+        .unwrap();
     let left = Receipt {
-        before: State::genesis(),
+        chain: Chain::MAINNET,
+        before: State::genesis(GENESIS),
         after: first.clone(),
-        bip30_safe_until: 486_604_799,
+        bip30_safe_until: 1_386_474_927,
     };
     let right = Receipt {
+        chain: Chain::MAINNET,
         before: first,
         after: second,
         bip30_safe_until: 1_386_474_933,

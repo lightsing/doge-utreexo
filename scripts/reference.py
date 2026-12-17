@@ -149,20 +149,31 @@ def encode_state(state):
 
 
 def receipt(data):
-    return (encode_state(data["before"]) + encode_state(data["after"])
+    chain = data["chain"]
+    return (bytes.fromhex(chain["genesis"]) + varint(chain["bip34_height"])
+            + encode_state(data["before"]) + encode_state(data["after"])
             + varint(data["bip30_safe_until"]))
 
 
-def bip30_bound(script):
-    if script and script[0] in (3, 4):
+def bip30_bound(script, bip34_height=HEIGHT):
+    if script and 0x51 <= script[0] <= 0x60:
+        h = script[0] - 0x50
+        if h > bip34_height:
+            return h
+    elif script and 1 <= script[0] <= 4:
         n = script[0]
         h = int.from_bytes(script[1:n + 1], "little", signed=True)
-        if len(script) > n and h > HEIGHT and (h.bit_length() + 8) // 8 == n:
+        if len(script) > n and h > max(16, bip34_height) and (h.bit_length() + 8) // 8 == n:
             return h
     return 1 << 31
 
 
-def replay(stream, height):
+def replay(stream, height, bip34_height=HEIGHT, *, genesis=GENESIS[::-1], tip=None):
+    """Check an archive against display-order genesis bytes and a hex tip."""
+    if tip is None:
+        tip = TIPS[height]
+    if not 0 <= bip34_height < 1 << 31:
+        raise ValueError("invalid activation height")
     bound = 1 << 31
     slots, live, prev = [], {}, bytes(32)
     for h in range(height + 1):
@@ -176,15 +187,15 @@ def replay(stream, height):
         if number != h or header[4:36] != prev:
             raise ValueError("wrong parent or height")
         prev = sha256d(header)
-        if h == 0 and prev != GENESIS:
+        if h == 0 and prev[::-1] != genesis:
             raise ValueError("wrong genesis")
         if header[1] & 1:
             skip_auxpow(block)
         transactions = [transaction(block) for _ in range(compact(block))]
         if merkle([tx[0] for tx in transactions]) != header[36:68] or block.read():
             raise ValueError("wrong transaction commitment or unexpected body")
-        if h < HEIGHT:
-            bound = min(bound, bip30_bound(transactions[0][3]))
+        if 1 <= h < bip34_height:
+            bound = min(bound, bip30_bound(transactions[0][3], bip34_height))
         if h == 0:
             continue
         created = {}
@@ -204,15 +215,16 @@ def replay(stream, height):
             slots.append(leaf)
     if height >= bound:
         raise ValueError("expired BIP30 bound")
-    if prev[::-1].hex() != TIPS[height]:
+    if prev[::-1].hex() != tip:
         raise ValueError("wrong prefix tip")
     data = {
+        "chain": dict(genesis=genesis.hex(), bip34_height=bip34_height),
         "bip30_safe_until": bound,
-        "before": dict(height=0, block_hash=GENESIS[::-1].hex(), num_leaves=0, live_utxos=0, roots=[]),
+        "before": dict(height=0, block_hash=genesis.hex(), num_leaves=0, live_utxos=0, roots=[]),
         "after": dict(height=height, block_hash=prev[::-1].hex(), num_leaves=len(slots),
                       live_utxos=len(live), roots=list(peaks(slots))),
     }
-    data["statement"] = sha(blob(b"dogecoin/mainnet/utreexo/v1") + GENESIS[::-1] + receipt(data)).hex()
+    data["statement"] = sha(blob(b"dogecoin/utreexo/v1") + receipt(data)).hex()
     return data
 
 

@@ -1,11 +1,8 @@
 //! A proof attests a contiguous interval. Batch boundaries and the eventual
 //! final checkpoint do not affect the digest of a reusable intermediate proof.
 #[cfg(not(target_os = "zkvm"))]
-use crate::{ANCHOR, DEMO, State};
-use crate::{
-    GENESIS, HEIGHT, Hash, NO_BIP30_MATCH, Receipt, Result, Witness, execute, hash,
-    initial_bip30_bound,
-};
+use crate::{ANCHOR, Chain, DEMO, HEIGHT, State};
+use crate::{Hash, NO_BIP30_MATCH, Receipt, Result, Witness, execute, hash};
 #[cfg(not(target_os = "zkvm"))]
 use hex_literal::hex;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -18,11 +15,17 @@ pub enum Profile {
     Nested,
     Spend,
     Mainnet,
-    Custom(u32, Hash),
+    Custom(Chain, u32, Hash),
 }
 
 #[cfg(not(target_os = "zkvm"))]
 impl Profile {
+    pub fn chain(self) -> Chain {
+        match self {
+            Self::Custom(chain, ..) => chain,
+            _ => Chain::MAINNET,
+        }
+    }
     pub fn target(self) -> (u32, Hash) {
         match self {
             Self::Demo => (1, DEMO),
@@ -39,7 +42,7 @@ impl Profile {
                 hex!("7b1768277085d9bfe7e7aacd40f7bc3ecdb03c45114579ef009990d22f332095"),
             ),
             Self::Mainnet => (HEIGHT, ANCHOR),
-            Self::Custom(h, id) => (h, id),
+            Self::Custom(_, h, id) => (h, id),
         }
     }
     pub fn from_name(name: &str) -> Result<Self> {
@@ -50,6 +53,30 @@ impl Profile {
             "spend" => Ok(Self::Spend),
             "mainnet" => Ok(Self::Mainnet),
             _ => {
+                let (chain, name) = if let Some((params, target)) = name.split_once('/') {
+                    let (genesis, activation) = params
+                        .split_once(':')
+                        .ok_or("expected GENESIS:BIP34_HEIGHT")?;
+                    let genesis = hex::decode(genesis)
+                        .map_err(|_| "invalid genesis")?
+                        .try_into()
+                        .map_err(|_| "wrong genesis length")?;
+                    let bip34_height = activation
+                        .parse()
+                        .map_err(|_| "invalid activation height")?;
+                    if bip34_height >= NO_BIP30_MATCH {
+                        return Err("invalid activation height");
+                    }
+                    (
+                        Chain {
+                            genesis,
+                            bip34_height,
+                        },
+                        target,
+                    )
+                } else {
+                    (Chain::MAINNET, name)
+                };
                 let (h, tip) = name
                     .split_once('@')
                     .ok_or("expected demo, pair, nested, spend, mainnet or HEIGHT@HASH")?;
@@ -61,7 +88,7 @@ impl Profile {
                     .map_err(|_| "invalid tip")?
                     .try_into()
                     .map_err(|_| "wrong tip length")?;
-                Ok(Self::Custom(height, hash))
+                Ok(Self::Custom(chain, height, hash))
             }
         }
     }
@@ -100,7 +127,7 @@ pub fn decode<T: DeserializeOwned>(data: &[u8]) -> Result<T> {
 
 impl Receipt {
     pub fn statement(&self) -> Hash {
-        hash(&encode(&("dogecoin/mainnet/utreexo/v1", GENESIS, self)))
+        hash(&encode(&("dogecoin/utreexo/v1", self)))
     }
     pub fn seal(&self, program: Program) -> Hash {
         hash(&encode(&(
@@ -110,8 +137,8 @@ impl Receipt {
         )))
     }
     pub fn check_range(&self) -> Result<()> {
-        self.before.check()?;
-        self.after.check()?;
+        self.before.check(self.chain.genesis)?;
+        self.after.check(self.chain.genesis)?;
         self.check_interval()
     }
 
@@ -121,10 +148,13 @@ impl Receipt {
         {
             return Err("invalid range");
         }
-        if self.bip30_safe_until <= HEIGHT
+        let activation = self.chain.bip34_height;
+        if activation >= NO_BIP30_MATCH
+            || self.bip30_safe_until <= activation
             || self.bip30_safe_until <= self.after.height
-            || self.bip30_safe_until > initial_bip30_bound(self.before.height)
-            || (self.before.height >= HEIGHT - 1 && self.bip30_safe_until != NO_BIP30_MATCH)
+            || self.bip30_safe_until > NO_BIP30_MATCH
+            || (self.before.height.saturating_add(1) >= activation
+                && self.bip30_safe_until != NO_BIP30_MATCH)
         {
             return Err("invalid BIP30 bound");
         }
@@ -139,15 +169,19 @@ impl Receipt {
         let mut after = &first.after;
         let mut bip30_safe_until = first.bip30_safe_until;
         for child in &children[1..] {
+            if child.chain != first.chain {
+                return Err("different chains");
+            }
             if after != &child.before {
                 return Err("disconnected endpoints");
             }
-            child.after.check()?;
+            child.after.check(first.chain.genesis)?;
             child.check_interval()?;
             after = &child.after;
             bip30_safe_until = bip30_safe_until.min(child.bip30_safe_until);
         }
         let parent = Self {
+            chain: first.chain,
             before: first.before.clone(),
             after: after.clone(),
             bip30_safe_until,
@@ -158,7 +192,8 @@ impl Receipt {
     #[cfg(not(target_os = "zkvm"))]
     pub fn require_anchor(&self, profile: Profile) -> Result<()> {
         self.check_range()?;
-        if self.before != State::genesis()
+        if self.chain != profile.chain()
+            || self.before != State::genesis(self.chain.genesis)
             || (self.after.height, self.after.tip) != profile.target()
         {
             return Err("wrong genesis or selected tip");

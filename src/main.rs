@@ -10,13 +10,19 @@ use std::{
 type Res<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 struct Producer {
+    chain: Chain,
     coins: BTreeMap<Key, Coin>,
     forest: MemForest,
     state: State,
 }
 impl Producer {
     fn block(&mut self, raw: Vec<u8>) -> Res<(BlockWitness, u32)> {
-        let delta = changes(&raw, self.state.height + 1, self.state.tip)?;
+        let delta = changes(
+            &raw,
+            self.state.height + 1,
+            self.state.tip,
+            self.chain.bip34_height,
+        )?;
         let mut spent = Vec::new();
         let mut removed = Vec::new();
         for key in delta.spends {
@@ -51,7 +57,7 @@ impl Producer {
             targets: proof.targets,
             siblings,
         };
-        let bound = self.state.advance(&witness)?;
+        let bound = self.state.advance(self.chain, &witness)?;
         self.forest.modify(&added, &removed)?;
         if !self
             .forest
@@ -78,14 +84,16 @@ fn prepare(
         return Err("batch size and interval must be positive".into());
     }
     fs::create_dir(out)?;
+    let chain = profile.chain();
     let mut host = Producer {
-        state: State::genesis(),
+        chain,
+        state: State::genesis(chain.genesis),
         coins: BTreeMap::new(),
         forest: MemForest::new(),
     };
     let mut blocks = Vec::new();
     let mut bytes = 0usize;
-    let mut bip30_safe_until = initial_bip30_bound(skip);
+    let mut bip30_safe_until = NO_BIP30_MATCH;
     let mut chunk = 0u32;
     let mut before = host.state.clone();
     for h in 0..=end {
@@ -98,7 +106,7 @@ fn prepare(
         let mut raw = vec![0; size];
         source.read_exact(&mut raw)?;
         if h == 0 {
-            if display(double(&raw[..80])) != GENESIS {
+            if display(double(&raw[..80])) != chain.genesis {
                 return Err("wrong genesis".into());
             }
             continue;
@@ -116,10 +124,12 @@ fn prepare(
         let cut = batch.map_or(blocks.len() >= 128 || bytes >= 65536, |n| blocks.len() >= n);
         if h == end || cut {
             let witness = Witness {
+                chain,
                 before: before.clone(),
                 blocks: std::mem::take(&mut blocks),
             };
             let receipt = Receipt {
+                chain,
                 before,
                 after: host.state.clone(),
                 bip30_safe_until,

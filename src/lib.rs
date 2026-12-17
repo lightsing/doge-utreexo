@@ -1,6 +1,7 @@
 //! Checkpoint-relative UTXO reconstruction. This does not judge chain validity.
 mod node;
 pub mod protocol;
+#[cfg(not(target_os = "zkvm"))]
 use hex_literal::hex;
 use node::Node;
 use planchet_consensus::{BlockRef, DecodeLimits};
@@ -11,6 +12,7 @@ pub type Key = (Hash, u32);
 
 pub type Hash = [u8; 32];
 pub type Result<T> = std::result::Result<T, &'static str>;
+#[cfg(not(target_os = "zkvm"))]
 pub const HEIGHT: u32 = 1_034_383;
 // Display order. The consensus constant is NOT the hash of block HEIGHT.
 #[cfg(not(target_os = "zkvm"))]
@@ -18,9 +20,24 @@ pub const CORE_BIP34: Hash =
     hex!("80d1364201e5df97e696c03bdd24dc885e8617b9de51e453c10a4f629b1e797a");
 #[cfg(not(target_os = "zkvm"))]
 pub const ANCHOR: Hash = hex!("251f53c3e66f122347b7667c45aaadfffb52c2a05b8c80edcce68450b639f7f6");
+#[cfg(not(target_os = "zkvm"))]
 pub const GENESIS: Hash = hex!("1a91e3dace36e2be3bf030a65679fe821aa1d6ef92e7c9902eb318182c355691");
 #[cfg(not(target_os = "zkvm"))]
 pub const DEMO: Hash = hex!("82bc68038f6034c0596b6e313729793a887fded6e92a31fbdf70863f89d9bea2");
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Chain {
+    pub genesis: Hash,
+    pub bip34_height: u32,
+}
+
+#[cfg(not(target_os = "zkvm"))]
+impl Chain {
+    pub const MAINNET: Self = Self {
+        genesis: GENESIS,
+        bip34_height: HEIGHT,
+    };
+}
 
 pub fn hash(b: &[u8]) -> Hash {
     // Use the SDK syscall even when Planchet enables sha2's force-soft.
@@ -86,12 +103,13 @@ pub struct State {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Receipt {
+    pub chain: Chain,
     pub before: State,
     pub after: State,
     /// Exclusive upper bound for the BIP30 argument. Scan coinbases in
-    /// (before.height, after.height] strictly below HEIGHT, including pinned
-    /// genesis when before.height is zero. Take the least minimally encoded
-    /// height above HEIGHT, or NO_BIP30_MATCH. Joins take the minimum and
+    /// (before.height, after.height] strictly below activation. Take the least
+    /// minimally encoded height above activation, or NO_BIP30_MATCH.
+    /// Joins take the minimum and
     /// require after.height below it. A partial interval cannot establish
     /// safety for descendants without the rest of the verified history.
     pub bip30_safe_until: u32,
@@ -121,6 +139,7 @@ pub struct BlockWitness {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Witness {
+    pub chain: Chain,
     pub before: State,
     pub blocks: Vec<BlockWitness>,
 }
@@ -128,30 +147,26 @@ pub struct Witness {
 /// One past the largest signed Core height. Neutral element for interval minima.
 pub const NO_BIP30_MATCH: u32 = 1 << 31;
 
-/// Genesis is pinned by GENESIS and skipped by the UTXO transition. Include
-/// its coinbase prefix (04 ff ff 00 1d) in the first interval only.
-pub fn initial_bip30_bound(before_height: u32) -> u32 {
-    if before_height == 0 {
-        0x1d00ffff
-    } else {
-        NO_BIP30_MATCH
-    }
-}
-
-/// Above activation all positive Core heights need three or four script-number bytes.
-pub fn bip30_candidate(s: &[u8]) -> Option<u32> {
-    let &n = s.first()?;
-    if !(3..=4).contains(&n) {
-        return None;
-    }
-    let b = s.get(1..=n as usize)?;
-    if b[b.len() - 1] & 128 != 0 || (b[b.len() - 1] == 0 && b[b.len() - 2] < 128) {
-        return None;
-    }
-    let mut le = [0; 4];
-    le[..b.len()].copy_from_slice(b);
-    let h = u32::from_le_bytes(le);
-    (h > HEIGHT).then_some(h)
+/// Parse a minimal positive Core height prefix, ignoring the rest of the script.
+pub fn bip30_candidate(s: &[u8], bip34_height: u32) -> Option<u32> {
+    let h = match *s.first()? {
+        op @ 0x51..=0x60 => u32::from(op - 0x50),
+        n @ 1..=4 => {
+            let n = usize::from(n);
+            let b = s.get(1..=n)?;
+            if b[n - 1] & 0x80 != 0
+                || (n == 1 && b[0] <= 16)
+                || (n > 1 && b[n - 1] == 0 && b[n - 2] < 0x80)
+            {
+                return None;
+            }
+            let mut le = [0; 4];
+            le[..n].copy_from_slice(b);
+            u32::from_le_bytes(le)
+        }
+        _ => return None,
+    };
+    (h > bip34_height).then_some(h)
 }
 
 type CreatedOutput<'a> = (Key, Coin<&'a [u8]>);
@@ -169,7 +184,7 @@ pub fn unspendable(script: &[u8]) -> bool {
 
 /// Derive the ordered delta from the authenticated body. The caller selects
 /// a consensus-accepted tip. No script, PoW or txid absence check here.
-pub fn changes(raw: &[u8], height: u32, parent: Hash) -> Result<Changes<'_>> {
+pub fn changes(raw: &[u8], height: u32, parent: Hash, bip34_height: u32) -> Result<Changes<'_>> {
     let block =
         BlockRef::decode_exact(raw, DecodeLimits::default()).map_err(|_| "block encoding")?;
     if raw[4..36] != display(parent) {
@@ -188,9 +203,10 @@ pub fn changes(raw: &[u8], height: u32, parent: Hash) -> Result<Changes<'_>> {
             return Err("wrong coinbase position");
         }
         if i == 0 {
-            if height < HEIGHT {
+            if (1..bip34_height).contains(&height) {
                 let input = tx.inputs().next().ok_or("missing coinbase input")?;
-                bip30_safe_until = bip30_candidate(input.script_sig()).unwrap_or(NO_BIP30_MATCH);
+                bip30_safe_until =
+                    bip30_candidate(input.script_sig(), bip34_height).unwrap_or(NO_BIP30_MATCH);
             }
         } else {
             for input in tx.inputs() {
@@ -242,17 +258,17 @@ fn has_duplicates(targets: &[u64]) -> bool {
 }
 
 impl State {
-    pub fn genesis() -> Self {
+    pub fn genesis(genesis: Hash) -> Self {
         Self {
             height: 0,
-            tip: GENESIS,
+            tip: genesis,
             num_leaves: 0,
             live_utxos: 0,
             roots: vec![],
         }
     }
     // Stump::modify matches old peaks by hash. Only empty peaks may repeat.
-    pub fn check(&self) -> Result<()> {
+    pub fn check(&self, genesis: Hash) -> Result<()> {
         if self.num_leaves >= 1u64 << 63
             || self.roots.len() != self.num_leaves.count_ones() as usize
             || self.live_utxos > self.num_leaves
@@ -262,7 +278,7 @@ impl State {
                 .iter()
                 .enumerate()
                 .any(|(i, r)| r.is_some() && self.roots[..i].contains(r))
-            || (self.height == 0 && self != &Self::genesis())
+            || (self.height == 0 && self != &Self::genesis(genesis))
         {
             return Err("malformed stump");
         }
@@ -285,9 +301,10 @@ impl State {
         }
     }
     /// Apply one block and return its individual BIP30 bound.
-    pub fn advance(&mut self, block: &BlockWitness) -> Result<u32> {
-        self.check()?;
+    pub fn advance(&mut self, chain: Chain, block: &BlockWitness) -> Result<u32> {
+        self.check(chain.genesis)?;
         self.advance_checked(
+            chain,
             &block.raw,
             &block.spent,
             block.targets.clone(),
@@ -297,13 +314,14 @@ impl State {
 
     fn advance_checked(
         &mut self,
+        chain: Chain,
         raw: &[u8],
         spent: &[Coin],
         targets: Vec<u64>,
         siblings: &[Hash],
     ) -> Result<u32> {
         let height = self.height.checked_add(1).ok_or("height overflow")?;
-        let delta = changes(raw, height, self.tip)?;
+        let delta = changes(raw, height, self.tip, chain.bip34_height)?;
         let n = delta.spends.len();
         if n != spent.len()
             || n != targets.len()
@@ -334,14 +352,21 @@ impl State {
             .checked_sub(n as u64)
             .and_then(|x| x.checked_add(added.len() as u64))
             .ok_or("live count overflow")?;
-        *self = Self::from_stump_with(height, delta.tip, live_utxos, next, |h| h.0)?;
+        *self = Self::from_stump_with(chain, height, delta.tip, live_utxos, next, |h| h.0)?;
         Ok(delta.bip30_safe_until)
     }
 
-    pub fn from_stump(height: u32, tip: Hash, live_utxos: u64, stump: Stump) -> Result<Self> {
-        Self::from_stump_with(height, tip, live_utxos, stump, |h| h)
+    pub fn from_stump(
+        chain: Chain,
+        height: u32,
+        tip: Hash,
+        live_utxos: u64,
+        stump: Stump,
+    ) -> Result<Self> {
+        Self::from_stump_with(chain, height, tip, live_utxos, stump, |h| h)
     }
     fn from_stump_with<H: rustreexo::node_hash::AccumulatorHash>(
+        chain: Chain,
         height: u32,
         tip: Hash,
         live_utxos: u64,
@@ -364,7 +389,7 @@ impl State {
             live_utxos,
             roots,
         };
-        state.check()?;
+        state.check(chain.genesis)?;
         Ok(state)
     }
 }
@@ -373,11 +398,13 @@ pub fn execute(w: Witness) -> Result<Receipt> {
     if w.blocks.is_empty() {
         return Err("empty block batch");
     }
-    w.before.check()?;
+    let chain = w.chain;
+    w.before.check(chain.genesis)?;
     let mut after = w.before.clone();
-    let mut bip30_safe_until = initial_bip30_bound(after.height);
+    let mut bip30_safe_until = NO_BIP30_MATCH;
     for block in w.blocks {
         bip30_safe_until = bip30_safe_until.min(after.advance_checked(
+            chain,
             &block.raw,
             &block.spent,
             block.targets,
@@ -385,6 +412,7 @@ pub fn execute(w: Witness) -> Result<Receipt> {
         )?);
     }
     let receipt = Receipt {
+        chain,
         before: w.before,
         after,
         bip30_safe_until,

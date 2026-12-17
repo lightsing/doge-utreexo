@@ -58,7 +58,7 @@ pub(super) fn restore(
     }
     let levels = u32::BITS - done.leading_zeros();
     let mut pending = Vec::new();
-    let mut state = State::genesis();
+    let mut state = State::genesis(profile.chain().genesis);
     let mut end = 0u32;
     // Descending occupied bits are exactly the adjacent prefix intervals.
     // Check identity, continuity and the input boundary of each interval.
@@ -74,7 +74,12 @@ pub(super) fn restore(
             return Err("missing or stale progress slot".into());
         }
         let (receipt, proof): (Receipt, Vec<u8>) = decode(&bytes[4..])?;
-        if receipt.before != state || receipt.after != input_receipt(inputs, end - 1)?.after {
+        let input = input_receipt(inputs, end - 1)?;
+        if receipt.chain != profile.chain()
+            || input.chain != receipt.chain
+            || receipt.before != state
+            || receipt.after != input.after
+        {
             return Err("progress boundary disagrees with input".into());
         }
         engine.verify(&proof, receipt.seal(engine.program()))?;
@@ -109,14 +114,15 @@ mod tests {
 
     fn node(from: u32, to: u32) -> Node {
         let receipt = Receipt {
-            bip30_safe_until: doge_utreexo::initial_bip30_bound(from),
+            chain: doge_utreexo::Chain::MAINNET,
+            bip30_safe_until: doge_utreexo::NO_BIP30_MATCH,
             before: State {
                 height: from,
-                ..State::genesis()
+                ..State::genesis(doge_utreexo::GENESIS)
             },
             after: State {
                 height: to,
-                ..State::genesis()
+                ..State::genesis(doge_utreexo::GENESIS)
             },
         };
         let proof = receipt.seal(TestVerifier.program()).to_vec();
