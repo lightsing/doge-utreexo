@@ -1,7 +1,7 @@
 //! Scan the pinned Dogecoin mainnet prefix from scripts/core_blocks.py.
 use doge_utreexo_core::{bip30_candidate as candidate, display, double};
 use doge_utreexo_driver::{ANCHOR, GENESIS, HEIGHT};
-use planchet_consensus::{BlockRef, DecodeLimits};
+use planchet_consensus::BlockRef;
 use std::{
     collections::BTreeMap,
     io::{self, Read},
@@ -23,7 +23,7 @@ fn main() -> io::Result<()> {
         raw.resize(size, 0);
         r.read_exact(&mut raw)?;
         assert_eq!(raw[4..36], prev);
-        let block = BlockRef::decode_exact(&raw, DecodeLimits::default()).unwrap();
+        let block = BlockRef::decode_exact(&raw, doge_utreexo_core::block_limits()).unwrap();
         prev = block.check_integrity(None).unwrap().to_wire_bytes();
         if h == 0 {
             assert_eq!(display(prev), GENESIS);

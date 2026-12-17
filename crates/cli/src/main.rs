@@ -18,6 +18,7 @@ struct Producer {
 }
 impl Producer {
     fn block(&mut self, raw: Vec<u8>) -> Res<(BlockWitness, u32)> {
+        let raw = doge_utreexo::strip_auxpow(raw)?;
         let delta = changes(
             &raw,
             self.state.height + 1,

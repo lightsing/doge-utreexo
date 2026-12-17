@@ -2,7 +2,7 @@
 mod node;
 pub mod protocol;
 use node::Node;
-use planchet_consensus::{BlockRef, DecodeLimits};
+use planchet_consensus::{DecodeLimits, TxRef, compact_size::decode_compact_size};
 use rustreexo::{node_hash::BitcoinNodeHash as Leaf, proof::Proof, stump::Stump};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -124,6 +124,7 @@ impl<T: AsRef<[u8]>> Coin<T> {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct BlockWitness<T = Vec<u8>> {
+    /// Unmodified 80-byte child header followed directly by CompactSize count and legacy transactions.
     pub raw: T,
     /// Preimages in transaction input order, excluding in-block spends.
     pub spent: Vec<Coin<T>>,
@@ -176,7 +177,7 @@ pub struct Changes<'a> {
     pub creates: std::iter::Flatten<std::vec::IntoIter<Option<CreatedOutput<'a>>>>,
 }
 
-fn block_limits() -> DecodeLimits {
+pub fn block_limits() -> DecodeLimits {
     DecodeLimits {
         max_outputs: 1_000_000,
         ..DecodeLimits::default()
@@ -190,19 +191,31 @@ pub fn unspendable(script: &[u8]) -> bool {
 /// Derive the ordered delta from the authenticated body. The caller selects
 /// a consensus-accepted tip. No script execution, PoW or txid absence check here.
 pub fn changes(raw: &[u8], height: u32, parent: Hash, bip34_height: u32) -> Result<Changes<'_>> {
-    let block = BlockRef::decode_exact(raw, block_limits()).map_err(|_| "block encoding")?;
+    let limits = block_limits();
+    if !(80..=limits.max_block_bytes).contains(&raw.len()) {
+        return Err("block encoding");
+    }
+    let (count, prefix) = decode_compact_size(&raw[80..], limits.max_block_txs as u64)
+        .map_err(|_| "block encoding")?;
+    let tx_count = count as usize;
+    let mut body = &raw[80 + prefix..];
+    // Match Planchet's minimum legacy transaction size before allocating.
+    if tx_count == 0 || tx_count > body.len() / 51 {
+        return Err("block encoding");
+    }
     if raw[4..36] != display(parent) {
         return Err("wrong parent");
     }
     let tip = display(double(&raw[..80]));
-    let tx_count = block.tx_count();
     let mut ids = Vec::with_capacity(tx_count);
     let mut bip30_safe_until = NO_BIP30_MATCH;
     let mut pending = BTreeMap::new();
     let mut spends = Vec::with_capacity(tx_count.saturating_sub(1));
     let mut creates = Vec::with_capacity(tx_count);
     let mut creates_len = 0usize;
-    for (i, tx) in block.transactions().enumerate() {
+    for i in 0..tx_count {
+        let (tx, consumed) = TxRef::decode_prefix(body, limits).map_err(|_| "block encoding")?;
+        body = &body[consumed..];
         let id = double(tx.bytes());
         ids.push(id);
         if tx.is_coinbase() != (i == 0) {
@@ -245,6 +258,9 @@ pub fn changes(raw: &[u8], height: u32, parent: Hash, bip34_height: u32) -> Resu
             )));
             creates_len += 1;
         }
+    }
+    if !body.is_empty() {
+        return Err("block encoding");
     }
     if merkle(ids)? != raw[36..68] {
         return Err("wrong merkle root");

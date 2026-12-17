@@ -32,6 +32,7 @@ fn snapshot(mut archive: impl Read, profile: Profile) -> Res<Receipt> {
             }
             continue;
         }
+        let raw = doge_utreexo::strip_auxpow(raw)?;
         let delta = changes(&raw, h, parent, chain.bip34_height)?;
         bip30_safe_until = bip30_safe_until.min(delta.bip30_safe_until);
         for key in delta.spends {
