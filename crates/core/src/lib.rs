@@ -17,17 +17,31 @@ pub struct Chain {
     pub bip34_height: u32,
 }
 
+// Use the OpenVM SDK even when Planchet enables sha2's force-soft.
+// SP1 patches sha2 to use its own SHA-256 syscalls.
+#[cfg(all(target_os = "zkvm", feature = "openvm"))]
+use openvm_sha2::Sha256;
+#[cfg(not(all(target_os = "zkvm", feature = "openvm")))]
+use sha2::{Digest, Sha256};
+
+struct Hasher(Sha256);
+
+impl Hasher {
+    fn new() -> Self {
+        Self(Sha256::new())
+    }
+
+    fn update(&mut self, bytes: &[u8]) {
+        self.0.update(bytes);
+    }
+
+    fn finalize(self) -> Hash {
+        self.0.finalize().into()
+    }
+}
+
 pub fn hash(b: &[u8]) -> Hash {
-    // Use the SDK syscall even when Planchet enables sha2's force-soft.
-    #[cfg(all(target_os = "zkvm", feature = "openvm"))]
-    {
-        openvm_sha2::Sha256::digest(b)
-    }
-    #[cfg(not(all(target_os = "zkvm", feature = "openvm")))]
-    {
-        use sha2::Digest;
-        sha2::Sha256::digest(b).into()
-    }
+    Sha256::digest(b).into()
 }
 
 pub fn double(b: &[u8]) -> Hash {
@@ -58,14 +72,17 @@ fn merkle(mut layer: Vec<Hash>) -> Result<Hash> {
 }
 
 pub fn coin_leaf(key: Key, height: u32, coinbase: bool, txout: &[u8]) -> Hash {
-    let mut preimage = Vec::with_capacity(53 + txout.len());
-    preimage.extend_from_slice(b"doge-coin/v1");
-    preimage.extend(key.0);
-    preimage.extend(key.1.to_le_bytes());
-    preimage.extend(height.to_le_bytes());
-    preimage.push(coinbase as u8);
-    preimage.extend(txout);
-    hash(&preimage)
+    let mut prefix = [0u8; 53];
+    prefix[..12].copy_from_slice(b"doge-coin/v1");
+    prefix[12..44].copy_from_slice(&key.0);
+    prefix[44..48].copy_from_slice(&key.1.to_le_bytes());
+    prefix[48..52].copy_from_slice(&height.to_le_bytes());
+    prefix[52] = u8::from(coinbase);
+
+    let mut hasher = Hasher::new();
+    hasher.update(&prefix);
+    hasher.update(txout);
+    hasher.finalize()
 }
 
 /// The compact Utreexo stump and chain endpoint. A missing peak represents

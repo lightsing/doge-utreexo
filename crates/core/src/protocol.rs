@@ -1,6 +1,6 @@
 //! A proof attests a contiguous interval. Batch boundaries and the eventual
 //! final checkpoint do not affect the digest of a reusable intermediate proof.
-use crate::{Hash, NO_BIP30_MATCH, Receipt, Result, Witness, execute, hash};
+use crate::{Hash, Hasher, NO_BIP30_MATCH, Receipt, Result, Witness, execute};
 use serde::{Deserialize, Serialize};
 
 // RISC Zero support was dropped due to poor proving performance; prior code is
@@ -37,16 +37,35 @@ pub fn decode<'a, T: Deserialize<'a>>(data: &'a [u8]) -> Result<T> {
     Ok(value)
 }
 
+// Feed the same wire encoding directly into SHA-256, including variable-length roots.
+impl postcard::ser_flavors::Flavor for Hasher {
+    type Output = Hash;
+
+    fn try_push(&mut self, byte: u8) -> postcard::Result<()> {
+        self.update(&[byte]);
+        Ok(())
+    }
+
+    fn try_extend(&mut self, bytes: &[u8]) -> postcard::Result<()> {
+        self.update(bytes);
+        Ok(())
+    }
+
+    fn finalize(self) -> postcard::Result<Hash> {
+        Ok(self.finalize())
+    }
+}
+
+fn hash_encoded(value: &impl Serialize) -> Hash {
+    postcard::serialize_with_flavor(value, Hasher::new()).expect("protocol encoding")
+}
+
 impl Receipt {
     pub fn statement(&self) -> Hash {
-        hash(&encode(&("dogecoin/utreexo/v1", self)))
+        hash_encoded(&("dogecoin/utreexo/v1", self))
     }
     pub fn seal(&self, program: Program) -> Hash {
-        hash(&encode(&(
-            "dogecoin/recursive-utreexo/v1",
-            program,
-            self.statement(),
-        )))
+        hash_encoded(&("dogecoin/recursive-utreexo/v1", program, self.statement()))
     }
     pub fn check_range(&self) -> Result<()> {
         self.before.check(self.chain.genesis)?;
