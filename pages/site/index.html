@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>doge-utreexo — Zero-Knowledge UTXO State Proofs for Dogecoin</title>
+  <meta name="description" content="Use zero-knowledge proofs to skip Dogecoin's historical sync: given a block hash you trust, verify the exact UTXO set at that height in milliseconds.">
+  <link rel="icon" type="image/jpeg" href="assets/img/doge-avatar.jpg">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top">
+        <img class="brand-avatar" src="assets/img/doge-avatar.jpg" alt="doge-utreexo mascot" width="32" height="32">
+        <span>doge-utreexo</span>
+      </a>
+      <nav class="nav" aria-label="Primary">
+        <a href="#why" data-i18n="nav.why">Why</a>
+        <a href="#architecture" data-i18n="nav.arch">Architecture</a>
+        <a href="#benchmarks" data-i18n="nav.bench">Benchmarks</a>
+        <a href="#trust" data-i18n="nav.trust">Trust Model</a>
+        <a href="#quickstart" data-i18n="nav.start">Quick Start</a>
+      </nav>
+      <div class="header-actions">
+        <div class="lang-toggle" role="group" aria-label="Language">
+          <button type="button" id="lang-en" data-lang="en">EN</button>
+          <button type="button" id="lang-zh" data-lang="zh">中文</button>
+        </div>
+        <button type="button" class="icon-btn" id="theme-toggle" aria-label="Toggle theme" title="Toggle theme">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+        </button>
+        <a class="btn btn-sm" href="https://github.com/lightsing/doge-utreexo" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="hero-bg" aria-hidden="true"></div>
+      <div class="hero-grid-dots" aria-hidden="true"></div>
+      <div class="container hero-inner">
+        <div class="hero-copy">
+          <span class="eyebrow-pill">
+            <span class="pulse-dot"></span>
+            <span data-i18n="hero.badge">OpenVM 2.1.0 · Utreexo · Network-Independent</span>
+          </span>
+
+          <h1 data-i18n="hero.title">
+            Verify Dogecoin's UTXO set <span class="gradient-text">in milliseconds.</span>
+          </h1>
+          <p class="hero-sub" data-i18n="hero.sub">
+            Skip downloading and replaying millions of historical blocks from genesis. Given a block hash you trust, verify a compact recursive Utreexo zero-knowledge proof and obtain the exact live UTXO accumulator root on a regular CPU.
+          </p>
+
+          <div class="hero-cta">
+            <a class="btn btn-primary" href="#quickstart" data-i18n="hero.ctaStart">Get Started</a>
+            <a class="btn" href="#architecture" data-i18n="hero.ctaArch">How It Works</a>
+            <a class="btn" href="https://github.com/lightsing/doge-utreexo" target="_blank" rel="noopener" data-i18n="hero.ctaGithub">View on GitHub</a>
+          </div>
+
+          <div class="hero-metrics">
+            <div>
+              <div class="metric-val">273–321 KB</div>
+              <div class="metric-label" data-i18n="hero.m1">Constant proof size</div>
+            </div>
+            <div>
+              <div class="metric-val">17–76 ms</div>
+              <div class="metric-label" data-i18n="hero.m2">CPU verification time</div>
+            </div>
+            <div>
+              <div class="metric-val">94 KB</div>
+              <div class="metric-label" data-i18n="hero.m3">Offline verifying key</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Giant Classic Kabosu Doge Centerpiece -->
+        <aside class="doge-hero-stage" aria-label="doge-utreexo Classic Doge Mascot">
+          <div class="doge-hero-glow" aria-hidden="true"></div>
+          <div class="doge-hero-frame">
+            <img src="assets/img/doge-hero.jpg" alt="Classic Doge surrounded by a golden Dogecoin cryptographic halo and glowing emerald Utreexo nodes" width="460" height="460">
+            <div class="hud-chip hud-top-left">
+              <span class="hud-dot ok"></span>
+              <span>dogecoin/utreexo/v1</span>
+            </div>
+            <div class="hud-chip hud-top-right">
+              <span>273 KB · 17 ms</span>
+            </div>
+            <div class="hud-bottom-bar">
+              <div class="hud-wow" data-i18n="hero.wow">such stateless · very utreexo · much verify · wow</div>
+              <div class="hud-stmt">
+                <span>statement</span>
+                <code>6268161f218fd154…69ed70b3</code>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- 01 Why -->
+    <section class="section" id="why">
+      <div class="container">
+        <div class="section-head reveal">
+          <div class="kicker">01 / Motivation</div>
+          <h2 data-i18n="why.title">Skip years of historical chain replay.</h2>
+          <p data-i18n="why.sub">
+            Stateless nodes and light clients need an authenticated snapshot of the UTXO set without trusting a centralized database or spending hours syncing from block 0.
+          </p>
+        </div>
+
+        <div class="compare-grid reveal">
+          <article class="compare-card">
+            <span class="compare-label old" data-i18n="why.oldBadge">Traditional Full Sync</span>
+            <h3 data-i18n="why.oldTitle">Download &amp; replay every block from genesis</h3>
+            <p data-i18n="why.oldDesc">
+              To know which coins are unspent at height H, every new node independently downloads the entire historical chain, parses every transaction, and maintains a multi-gigabyte UTXO database on disk.
+            </p>
+            <div class="compare-pills">
+              <span class="spec-chip" data-i18n="why.o1">100+ GB chain data</span>
+              <span class="spec-chip" data-i18n="why.o2">Millions of blocks replayed</span>
+              <span class="spec-chip" data-i18n="why.o3">Hours to days of sync</span>
+            </div>
+          </article>
+
+          <article class="compare-card highlight">
+            <span class="compare-label new" data-i18n="why.newBadge">doge-utreexo</span>
+            <h3 data-i18n="why.newTitle">Prove once, verify anywhere in milliseconds</h3>
+            <p data-i18n="why.newDesc">
+              A prover replays the chain inside a zkVM and maintains a compact Utreexo forest accumulator. Any verifier checks the resulting ~273 KB proof against its own trusted block hash — and as new blocks arrive, only the new suffix is proved and joined via <code>extend</code>.
+            </p>
+            <div class="compare-pills">
+              <span class="spec-chip" data-i18n="why.n1">~273 KB constant proof</span>
+              <span class="spec-chip" data-i18n="why.n2">17–76 ms CPU verify</span>
+              <span class="spec-chip" data-i18n="why.n3">94 KB offline VK</span>
+              <span class="spec-chip" data-i18n="why.n4">Incremental extend</span>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 02 Interactive Architecture -->
+    <section class="section section-alt" id="architecture">
+      <div class="container">
+        <div class="section-head reveal">
+          <div class="kicker">02 / Architecture</div>
+          <h2 data-i18n="arch.title">Engineered for high throughput and a frozen circuit.</h2>
+          <p data-i18n="arch.sub">
+            The same frozen guest binary works across Dogecoin mainnet, testnet, regtest, or any custom chain. Click any stage below to inspect the design.
+          </p>
+        </div>
+
+        <div class="pipeline-strip reveal" aria-label="Recursive Proof Pipeline">
+          <div class="pipe-node">
+            <div class="pipe-k">Batches 0..N</div>
+            <div class="pipe-v">Blocks 1..Tip</div>
+            <div class="pipe-s">AuxPoW stripped</div>
+          </div>
+          <span class="pipe-arrow" aria-hidden="true">→</span>
+          <div class="pipe-node">
+            <div class="pipe-k">Parallel zkVM</div>
+            <div class="pipe-v">Leaf Proofs</div>
+            <div class="pipe-s">Zero-copy · SHA-2</div>
+          </div>
+          <span class="pipe-arrow" aria-hidden="true">→</span>
+          <div class="pipe-node pipe-gold">
+            <div class="pipe-k">Recursive Tree</div>
+            <div class="pipe-v" data-i18n="hero.joinTitle">N-Way Recursive Join</div>
+            <div class="pipe-s" data-i18n="hero.joinSub">Chronological merge · extend</div>
+          </div>
+          <span class="pipe-arrow" aria-hidden="true">→</span>
+          <div class="pipe-node pipe-ok">
+            <div class="pipe-k">Output Package</div>
+            <div class="pipe-v">final.proof + receipt</div>
+            <div class="pipe-s">273 KB · 17 ms verify</div>
+          </div>
+        </div>
+
+        <div class="arch-rail reveal" role="tablist" aria-label="Architecture Stages">
+          <button type="button" class="arch-tab active" role="tab" aria-selected="true" data-stage="0">
+            <div class="arch-num">STEP 01</div>
+            <div class="arch-tab-title" data-i18n="arch.t0">AuxPoW-Free Witnesses</div>
+            <div class="arch-tab-sub" data-i18n="arch.s0">Strip envelopes &amp; batch</div>
+          </button>
+          <button type="button" class="arch-tab" role="tab" aria-selected="false" data-stage="1">
+            <div class="arch-num">STEP 02</div>
+            <div class="arch-tab-title" data-i18n="arch.t1">Zero-Copy zkVM Guest</div>
+            <div class="arch-tab-sub" data-i18n="arch.s1">Precompile SHA-2 &amp; Utreexo</div>
+          </button>
+          <button type="button" class="arch-tab" role="tab" aria-selected="false" data-stage="2">
+            <div class="arch-num">STEP 03</div>
+            <div class="arch-tab-title" data-i18n="arch.t2">N-Way Recursive Join</div>
+            <div class="arch-tab-sub" data-i18n="arch.s2">Constant size &amp; extend</div>
+          </button>
+          <button type="button" class="arch-tab" role="tab" aria-selected="false" data-stage="3">
+            <div class="arch-num">STEP 04</div>
+            <div class="arch-tab-title" data-i18n="arch.t3">Pinned Verification</div>
+            <div class="arch-tab-sub" data-i18n="arch.s3">Independent anchor check</div>
+          </button>
+        </div>
+
+        <div class="arch-stage reveal" id="arch-stage-panel"></div>
+      </div>
+    </section>
+
+    <!-- 03 Benchmarks -->
+    <section class="section" id="benchmarks">
+      <div class="container">
+        <div class="section-head reveal">
+          <div class="kicker">03 / Benchmarks</div>
+          <h2 data-i18n="bench.title">Pre-freeze performance on a single RTX 3090.</h2>
+          <p data-i18n="bench.sub">
+            Measured across real Dogecoin mainnet workloads at commit <code>297e437</code> — including peak May 2023 DRC-20 inscription blocks and the heaviest historical 1,024-block window. Every proof was cross-verified by the unmodified release CPU verifier.
+          </p>
+        </div>
+
+        <div class="bench-kpis reveal">
+          <div class="kpi-card">
+            <div class="kpi-k" data-i18n="bench.k1">Early 1,024 blocks</div>
+            <div class="kpi-big">10.8 s</div>
+            <div class="kpi-sub" data-i18n="bench.k1Sub">7.1 s proving · 32 ms CPU verify</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-k" data-i18n="bench.k2">Median 1,024 blocks</div>
+            <div class="kpi-big">6.9 min</div>
+            <div class="kpi-sub" data-i18n="bench.k2Sub">37.8k spends · 20.3 MB witness</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-k" data-i18n="bench.k3">Constant proof size</div>
+            <div class="kpi-big">273–321 KB</div>
+            <div class="kpi-sub" data-i18n="bench.k3Sub">32–76 ms offline CPU verification</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-k" data-i18n="bench.k4">Peak GPU VRAM</div>
+            <div class="kpi-big">16.9 GB</div>
+            <div class="kpi-sub" data-i18n="bench.k4Sub">Fits comfortably on a 24 GB RTX 3090</div>
+          </div>
+        </div>
+
+        <div class="table-card reveal">
+          <div class="table-scroll">
+            <table class="bench-table">
+              <thead>
+                <tr>
+                  <th data-i18n="bench.cWorkload">Mainnet Workload</th>
+                  <th class="num" data-i18n="bench.cBlocks">Blocks</th>
+                  <th class="num" data-i18n="bench.cWitness">Witness</th>
+                  <th class="num" data-i18n="bench.cTime">RTX 3090 Wall Time</th>
+                  <th class="num" data-i18n="bench.cSize">Proof Size</th>
+                  <th class="num" data-i18n="bench.cVerify">CPU Verify</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <strong data-i18n="bench.wEarly">Early chain</strong>
+                    <span class="wl-range">1–1,024 · 3 spends</span>
+                  </td>
+                  <td class="num">1,024</td>
+                  <td class="num">0.20 MB</td>
+                  <td class="num win">10.8 s (7.1 s prove)</td>
+                  <td class="num">273 KB</td>
+                  <td class="num">32 ms</td>
+                </tr>
+                <tr>
+                  <td>
+                    <strong data-i18n="bench.wMedian">Median post-AuxPoW</strong>
+                    <span class="wl-range">447,489–448,512 · 37.8k spends</span>
+                  </td>
+                  <td class="num">1,024</td>
+                  <td class="num">20.3 MB</td>
+                  <td class="num win">416 s (6.9 min)</td>
+                  <td class="num">321 KB</td>
+                  <td class="num">36 ms</td>
+                </tr>
+                <tr>
+                  <td>
+                    <strong data-i18n="bench.wTail">BIP34 activation tail</strong>
+                    <span class="wl-range">1,033,360–1,034,383 · 29.1k spends</span>
+                  </td>
+                  <td class="num">1,024</td>
+                  <td class="num">13.6 MB</td>
+                  <td class="num win">272 s (4.5 min)</td>
+                  <td class="num">321 KB</td>
+                  <td class="num">36 ms</td>
+                </tr>
+                <tr>
+                  <td>
+                    <strong data-i18n="bench.wSingle">Extreme single blocks</strong>
+                    <span class="wl-range">#4734712 (~1 MB) · #5195629 · #5858228 (6,717 inputs)</span>
+                  </td>
+                  <td class="num">1</td>
+                  <td class="num">1.5–2.1 MB</td>
+                  <td class="num win">32.3–49.3 s</td>
+                  <td class="num">273–321 KB</td>
+                  <td class="num">34–36 ms</td>
+                </tr>
+                <tr>
+                  <td>
+                    <strong data-i18n="bench.wDrc20">Peak DRC-20 window</strong>
+                    <span class="wl-range">4,734,688–4,734,751 · 86.6k spends</span>
+                  </td>
+                  <td class="num">64</td>
+                  <td class="num">40.3 MB</td>
+                  <td class="num win">586 s (9.8 min)</td>
+                  <td class="num">321 KB</td>
+                  <td class="num">36 ms</td>
+                </tr>
+                <tr>
+                  <td>
+                    <strong data-i18n="bench.wHeavy">Heaviest historical window</strong>
+                    <span class="wl-range">107,521–108,544 · 167.5k spends</span>
+                  </td>
+                  <td class="num">1,024</td>
+                  <td class="num">90.1 MB</td>
+                  <td class="num win">1,130 + 1,060 s (split 586+438)</td>
+                  <td class="num">321 KB</td>
+                  <td class="num">36 ms</td>
+                </tr>
+                <tr>
+                  <td>
+                    <strong data-i18n="bench.wJoin">6-way recursive Join</strong>
+                    <span class="wl-range">1–168 · 6 leaves → 6-way Join → extend</span>
+                  </td>
+                  <td class="num">168</td>
+                  <td class="num">34 KB</td>
+                  <td class="num win">5.65 s (2-way: 4.00 s)</td>
+                  <td class="num">273 KB</td>
+                  <td class="num">51 ms</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="bench-note" data-i18n="bench.note">
+            Production tip: capping each leaf batch witness at ≤ 30 MB keeps OpenVM's fast bump allocator well within guest memory limits on extreme historical windows while preserving optimal GPU proving throughput.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 04 Trust Boundary -->
+    <section class="section section-alt" id="trust">
+      <div class="container">
+        <div class="section-head reveal">
+          <div class="kicker">04 / Trust Boundary</div>
+          <h2 data-i18n="trust.title">Clear separation between state proving and consensus.</h2>
+          <p data-i18n="trust.sub">
+            The zkVM circuit proves exact UTXO state transitions from genesis to your chosen tip hash — nothing more, nothing hidden.
+          </p>
+        </div>
+
+        <div class="trust-grid reveal">
+          <article class="trust-card proved">
+            <div class="trust-head">
+              <span class="trust-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><path d="m9 12 2 2 4-4"></path></svg>
+              </span>
+              <h3 data-i18n="trust.provedTitle">Proved inside the zkVM</h3>
+            </div>
+            <ul class="trust-list">
+              <li><span class="trust-mark">✓</span><span data-i18n="trust.p1">Every block header links cleanly to its parent hash from genesis to your chosen tip hash.</span></li>
+              <li><span class="trust-mark">✓</span><span data-i18n="trust.p2">Each block's transaction list matches the header's transaction Merkle root.</span></li>
+              <li><span class="trust-mark">✓</span><span data-i18n="trust.p3">Every spent input exists in the Utreexo forest; deletes and adds (skipping unspendable <code>OP_RETURN</code> and oversize scripts) update the accumulator in exact transaction order.</span></li>
+              <li><span class="trust-mark">✓</span><span data-i18n="trust.p4">From <code>bip34_height</code> onward, coinbase height prefixes are enforced; pre-activation blocks commit the earliest potential BIP30 collision height in <code>bip30_safe_until</code> (<code>1,386,474,927</code> on mainnet).</span></li>
+            </ul>
+          </article>
+
+          <article class="trust-card caller">
+            <div class="trust-head">
+              <span class="trust-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M12 8v4M12 16h.01"></path></svg>
+              </span>
+              <h3 data-i18n="trust.callerTitle">Intentionally left to the caller</h3>
+            </div>
+            <ul class="trust-list">
+              <li><span class="trust-mark">→</span><span data-i18n="trust.c1"><strong>No PoW or fork-choice validation</strong>: the verifier supplies a consensus-accepted checkpoint (<code>height</code> + block hash).</span></li>
+              <li><span class="trust-mark">→</span><span data-i18n="trust.c2"><strong>No script execution or issuance checks</strong>: assumed valid because the chosen tip block is on the consensus chain.</span></li>
+              <li><span class="trust-mark">→</span><span data-i18n="trust.c3"><strong>No historical txid non-existence proofs</strong>: addressed via BIP34 enforcement plus the committed <code>bip30_safe_until</code> bound.</span></li>
+              <li><span class="trust-mark">→</span><span data-i18n="trust.c4"><strong>Verifying key provenance</strong>: reproduce <code>openvm.vk</code> and guest ELFs yourself via Docker and pin their SHA-256 digests locally.</span></li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 05 Quick Start & Workspace -->
+    <section class="section" id="quickstart">
+      <div class="container">
+        <div class="section-head reveal">
+          <div class="kicker">05 / Quick Start</div>
+          <h2 data-i18n="start.title">Run locally in two minutes.</h2>
+          <p data-i18n="start.sub">
+            The repository bundles a real Dogecoin mainnet fixture covering blocks <code>0..=168</code> so you can cross-check Rust and the independent Python reference immediately — no zkVM or full node required.
+          </p>
+        </div>
+
+        <div class="terminal-card reveal">
+          <div class="terminal-bar">
+            <div class="terminal-tabs" role="tablist" aria-label="Command examples">
+              <button type="button" class="term-tab active" role="tab" aria-selected="true" data-cmd="native" data-i18n="start.tabNative">Native Check (No zkVM)</button>
+              <button type="button" class="term-tab" role="tab" aria-selected="false" data-cmd="docker" data-i18n="start.tabDocker">Reproducible Docker Build</button>
+              <button type="button" class="term-tab" role="tab" aria-selected="false" data-cmd="prove" data-i18n="start.tabProve">OpenVM Prove &amp; Extend</button>
+            </div>
+            <button type="button" class="copy-cmd-btn" id="copy-cmd-btn" data-i18n="btn.copy">Copy</button>
+          </div>
+          <pre class="terminal-body"><code id="terminal-code"></code></pre>
+        </div>
+
+        <div class="workspace-grid reveal">
+          <div class="crate-card">
+            <div class="crate-path">crates/core</div>
+            <p class="crate-desc" data-i18n="ws.core">Frozen transition circuit: legacy block parsing, Utreexo updates, BIP34 checks, Receipt &amp; recursive seal.</p>
+          </div>
+          <div class="crate-card">
+            <div class="crate-path">crates/driver</div>
+            <p class="crate-desc" data-i18n="ws.driver">Host orchestration: chain profiles, checkpoint verification, N-way recursive reduction &amp; resumable checkpoints.</p>
+          </div>
+          <div class="crate-card">
+            <div class="crate-path">crates/cli</div>
+            <p class="crate-desc" data-i18n="ws.cli"><code>doge-utreexo</code> witness producer with AuxPoW stripping, adaptive batching &amp; native snapshot examples.</p>
+          </div>
+          <div class="crate-card">
+            <div class="crate-path">backends/openvm</div>
+            <p class="crate-desc" data-i18n="ws.openvm">Primary OpenVM 2.1.0 guest &amp; host with native SHA-2 precompiles, offline VK export, and SDK default parameters.</p>
+          </div>
+          <div class="crate-card">
+            <div class="crate-path">docker</div>
+            <p class="crate-desc" data-i18n="ws.docker">Pinned Linux/amd64 Docker Buildx pipeline producing byte-identical guest ELFs, host binaries, and SHA256SUMS.</p>
+          </div>
+          <div class="crate-card">
+            <div class="crate-path">scripts · fixtures</div>
+            <p class="crate-desc" data-i18n="ws.scripts">Independent Python Utreexo verifier (<code>scripts/reference.py</code>), Dogecoin Core exporter, and bundled 0..=168 mainnet fixture.</p>
+          </div>
+        </div>
+
+        <div class="roadmap-banner reveal">
+          <div class="roadmap-art">
+            <img src="assets/img/doge-portal.jpg" alt="Classic crossed-paws Doge inspecting a glowing golden zero-knowledge Merkle crystal" width="230" height="230" loading="lazy">
+          </div>
+          <div class="roadmap-content">
+            <div class="kicker" style="margin-bottom:8px;" data-i18n="road.kicker">UPCOMING MILESTONE</div>
+            <h3 data-i18n="road.title">Public Mainnet Proof Portal</h3>
+            <p data-i18n="road.desc">
+              Once guest binaries are frozen and full proving from Dogecoin genesis begins, this same site will host downloadable mainnet checkpoint proofs alongside client-side verification right in the browser.
+            </p>
+            <div class="roadmap-actions">
+              <a class="btn btn-primary" href="https://github.com/lightsing/doge-utreexo" target="_blank" rel="noopener" data-i18n="road.cta">Follow on GitHub →</a>
+              <span class="roadmap-tag">much proof · very verify · soon</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>doge-utreexo · Zero-knowledge Utreexo state proofs for Dogecoin</span>
+      <div class="footer-links">
+        <a href="https://github.com/lightsing/doge-utreexo" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/lightsing/doge-utreexo/blob/main/README.md" target="_blank" rel="noopener">README</a>
+        <a href="https://github.com/lightsing/doge-utreexo/blob/main/README.zh-CN.md" target="_blank" rel="noopener">简体中文文档</a>
+        <a href="https://eprint.iacr.org/2019/611" target="_blank" rel="noopener">Utreexo Paper</a>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="assets/app.js"></script>
+</body>
+</html>
