@@ -1,6 +1,6 @@
 //! Witness producer. Only the producer needs a full Utreexo forest.
 use doge_utreexo_core::{protocol::*, *};
-use doge_utreexo_driver::Profile;
+use doge_utreexo_driver::{Profile, encode_receipt_json};
 use rustreexo::{mem_forest::MemForest, node_hash::BitcoinNodeHash as Leaf};
 use std::{
     collections::BTreeMap,
@@ -140,7 +140,10 @@ fn prepare(
             bip30_safe_until = NO_BIP30_MATCH;
             let data = encode(&witness);
             fs::write(out.join(format!("{chunk:08}.witness")), &data)?;
-            fs::write(out.join(format!("{chunk:08}.receipt")), encode(&receipt))?;
+            fs::write(
+                out.join(format!("{chunk:08}.receipt.json")),
+                encode_receipt_json(&receipt)?,
+            )?;
             println!(
                 "chunk={chunk} blocks={} range={}..={} witness_bytes={}",
                 witness.blocks.len(),

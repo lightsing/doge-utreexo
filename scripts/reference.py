@@ -232,10 +232,10 @@ def replay(stream, height, bip34_height=HEIGHT, *, genesis=GENESIS[::-1], tip=No
         raise ValueError("wrong prefix tip")
     data = {
         "chain": dict(genesis=genesis.hex(), bip34_height=bip34_height),
-        "bip30_safe_until": bound,
         "before": dict(height=0, block_hash=genesis.hex(), num_leaves=0, live_utxos=0, roots=[]),
         "after": dict(height=height, block_hash=prev[::-1].hex(), num_leaves=len(slots),
                       live_utxos=len(live), roots=list(peaks(slots))),
+        "bip30_safe_until": bound,
     }
     data["statement"] = sha(blob(b"dogecoin/utreexo/v1") + receipt(data)).hex()
     return data
@@ -248,9 +248,9 @@ def reference(height=168):
     return replay(io.BytesIO(raw), height)
 
 
-def check(expected, verified, binary):
-    """Check the state, exact sidecar bytes, statement and public seal."""
-    if receipt(expected) != binary or any(verified.get(k) != v for k, v in expected.items()):
+def check(expected, verified, receipt_doc):
+    """Check the state, exact receipt document, statement and public seal."""
+    if receipt_doc != expected or any(verified.get(k) != v for k, v in expected.items()):
         raise ValueError("reference receipt or statement mismatch")
     seal = sha(blob(b"dogecoin/recursive-utreexo/v1") + bytes.fromhex(verified["program_postcard"])
                + bytes.fromhex(expected["statement"]))
@@ -261,10 +261,10 @@ def check(expected, verified, binary):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prefix", type=int, choices=tuple(PREFIXES), help="read a pinned prefix from stdin")
-    parser.add_argument("--check", nargs=2, type=Path, metavar=("VERIFIED_JSON", "RECEIPT"))
+    parser.add_argument("--check", nargs=2, type=Path, metavar=("VERIFIED_JSON", "RECEIPT_JSON"))
     opts = parser.parse_args()
     result = replay(sys.stdin.buffer, opts.prefix) if opts.prefix else reference()
     if opts.check:
-        sidecar, encoded = opts.check
-        check(result, json.loads(sidecar.read_text()), encoded.read_bytes())
+        sidecar, receipt_path = opts.check
+        check(result, json.loads(sidecar.read_text()), json.loads(receipt_path.read_text()))
     print(json.dumps(result, indent=2))

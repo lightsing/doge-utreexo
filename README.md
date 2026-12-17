@@ -27,7 +27,7 @@ Dogecoin block archive
  [proof 0]  [proof 1] ...   [proof N]
       └──────────┴───────┬───────┘
                          ▼   recursive join (N-way Join)
-              final.proof + final.receipt
+              final.proof + final.receipt.json
 ```
 
 - **Network-independent**: the same frozen guest binary works on mainnet, testnet, regtest, or any custom Dogecoin chain (chain parameters are committed in the receipt; cross-chain joins are rejected).
@@ -89,7 +89,7 @@ doge-openvm --progress target/checkpoints prove spend target/batches target/proo
 
 # 3. Verify the proof and cross-check the receipt with Python
 doge-openvm --json target/verified.json verify spend target/proof
-python3 scripts/reference.py --check target/verified.json target/proof/final.receipt
+python3 scripts/reference.py --check target/verified.json target/proof/final.receipt.json
 ```
 
 For fast offline OpenVM verification, pin `openvm.vk` from your own trusted build (never take both the key and its pin from an untrusted proof package):

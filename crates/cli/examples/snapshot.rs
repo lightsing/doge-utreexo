@@ -1,8 +1,8 @@
 //! Native check using original append ordinals and the final live set.
 #[path = "support/positions.rs"]
 mod positions;
-use doge_utreexo_core::{protocol::*, *};
-use doge_utreexo_driver::{Profile, require_anchor};
+use doge_utreexo_core::*;
+use doge_utreexo_driver::{Profile, encode_receipt_json, require_anchor};
 use std::{
     collections::BTreeMap,
     env,
@@ -72,7 +72,7 @@ fn main() -> Res<()> {
     let receipt = snapshot(BufReader::new(File::open(file)?), profile)?;
     require_anchor(&receipt, profile)?;
     if let Some(path) = out {
-        File::create_new(path)?.write_all(&encode(&receipt))?;
+        File::create_new(path)?.write_all(&encode_receipt_json(&receipt)?)?;
     }
     println!("native_statement={}", hex::encode(receipt.statement()));
     Ok(())

@@ -1,5 +1,5 @@
 use doge_utreexo_core::{protocol::*, *};
-use doge_utreexo_driver::{Profile, require_anchor};
+use doge_utreexo_driver::{Profile, decode_receipt_json, require_anchor};
 use std::{fs, process::Command};
 #[test]
 fn real_spend_is_independent_of_batching() {
@@ -37,8 +37,9 @@ fn real_spend_is_independent_of_batching() {
                 decode(&fs::read(out.join(format!("{i:08}.witness"))).unwrap()).unwrap();
             let receipt = execute(w.clone()).unwrap();
             assert_eq!(
-                encode(&receipt),
-                fs::read(out.join(format!("{i:08}.receipt"))).unwrap()
+                receipt,
+                decode_receipt_json(&fs::read(out.join(format!("{i:08}.receipt.json"))).unwrap())
+                    .unwrap()
             );
             if receipt.after.height == 168 && n == 1 {
                 let b = &w.blocks[0];

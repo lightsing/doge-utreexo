@@ -27,7 +27,7 @@ Dogecoin 区块归档
  [proof 0]  [proof 1] ...   [proof N]
       └──────────┴───────┬───────┘
                          ▼   递归合并（N-way Join）
-              final.proof + final.receipt
+              final.proof + final.receipt.json
 ```
 
 - **多链通用**：同一套冻结的 guest 程序支持主网、测试网、regtest 或任意自定义 Dogecoin 链（参数由调用方传入并写入收据，不允许跨链拼接）。
@@ -89,7 +89,7 @@ doge-openvm --progress target/checkpoints prove spend target/batches target/proo
 
 # 3. 验证证明，并用独立 Python 脚本交叉核对 receipt
 doge-openvm --json target/verified.json verify spend target/proof
-python3 scripts/reference.py --check target/verified.json target/proof/final.receipt
+python3 scripts/reference.py --check target/verified.json target/proof/final.receipt.json
 ```
 
 如果你有独立可信构建导出的 `openvm.vk`，可以固定密钥指纹做更快的离线验证（切勿把不可信证明包里的密钥和指纹一起拿来用）：

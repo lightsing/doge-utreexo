@@ -130,6 +130,42 @@ mod tests {
     }
 
     #[test]
+    fn final_json_receipt_is_verified_against_the_proof() -> Result<()> {
+        let dir = env::temp_dir().join(format!("doge-final-{}", std::process::id()));
+        fs::create_dir(&dir)?;
+        let mut receipt = node(0, 1).receipt;
+        receipt.after.tip = Profile::Demo.target().1;
+        let seal = receipt.seal(TestVerifier.program());
+        let path = dir.join("final.receipt.json");
+        fs::write(&path, encode_receipt_json(&receipt)?)?;
+        fs::write(dir.join("final.proof"), seal)?;
+        let report = dir.join("verified.json");
+        verify(
+            &TestVerifier,
+            Profile::Demo,
+            &dir,
+            Some(report.to_str().unwrap()),
+            false,
+        )?;
+        let mut verified: serde_json::Value = serde_json::from_slice(&fs::read(report)?)?;
+        let fields = verified.as_object_mut().unwrap();
+        assert_eq!(fields.remove("seal").unwrap(), hex::encode(seal));
+        assert_eq!(
+            fields.remove("program_postcard").unwrap(),
+            hex::encode(encode(&TestVerifier.program()))
+        );
+        assert_eq!(
+            verified,
+            serde_json::from_slice::<serde_json::Value>(&fs::read(&path)?)?
+        );
+        receipt.bip30_safe_until -= 1;
+        fs::write(path, encode_receipt_json(&receipt)?)?;
+        assert!(load(&TestVerifier, &dir).is_err());
+        fs::remove_dir_all(dir)?;
+        Ok(())
+    }
+
+    #[test]
     fn restores_each_prefix_and_rejects_stale_or_corrupt_data() -> Result<()> {
         let name = format!(
             "doge-progress-{}-{:?}",
@@ -149,8 +185,8 @@ mod tests {
         for done in 1..=count {
             let i = done - 1;
             fs::write(
-                inputs.join(format!("{i:08}.receipt")),
-                encode(&node(i, done).receipt),
+                inputs.join(format!("{i:08}.receipt.json")),
+                encode_receipt_json(&node(i, done).receipt)?,
             )?;
             let restored = load()?;
             let mut resumed_at = None;
@@ -184,8 +220,8 @@ mod tests {
         assert!(load().is_err());
         fs::write(&path, good)?;
         fs::write(
-            inputs.join("00000030.receipt"),
-            encode(&node(30, 32).receipt),
+            inputs.join("00000030.receipt.json"),
+            encode_receipt_json(&node(30, 32).receipt)?,
         )?;
         assert!(load().is_err());
         fs::remove_file(slot(&dir, 3))?;

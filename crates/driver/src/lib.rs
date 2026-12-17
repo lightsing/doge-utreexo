@@ -1,6 +1,7 @@
 //! Streaming reduction over consecutive batches of complete blocks.
 use doge_utreexo_core::{Hash, Receipt, State, protocol::*};
-use serde_json::{Value, json};
+mod receipt;
+pub use receipt::{decode_receipt_json, encode_receipt_json};
 use std::{
     env, fs,
     io::{Read, Write},
@@ -64,10 +65,10 @@ fn join(engine: &mut impl Engine, nodes: Vec<Node>) -> Result<Node> {
 }
 
 fn input_receipt(dir: &Path, i: u32) -> Result<Receipt> {
-    Ok(decode(&bounded(
-        &dir.join(format!("{i:08}.receipt")),
-        16 * 1024,
-    )?)?)
+    decode_receipt_json(&bounded(
+        &dir.join(format!("{i:08}.receipt.json")),
+        64 * 1024,
+    )?)
 }
 
 fn reduce(
@@ -179,7 +180,7 @@ fn bounded(path: &Path, limit: u64) -> Result<Vec<u8>> {
 }
 
 fn load(engine: &impl Engine, dir: &Path) -> Result<Node> {
-    let receipt: Receipt = decode(&bounded(&dir.join("final.receipt"), 16 * 1024)?)?;
+    let receipt = decode_receipt_json(&bounded(&dir.join("final.receipt.json"), 64 * 1024)?)?;
     let proof = bounded(&dir.join("final.proof"), 64 * 1024 * 1024)?;
     let start = Instant::now();
     engine.verify(&proof, receipt.seal(engine.program()))?;
@@ -192,10 +193,6 @@ fn load(engine: &impl Engine, dir: &Path) -> Result<Node> {
         start.elapsed().as_secs_f64() * 1000.
     );
     Ok(Node { receipt, proof })
-}
-fn render(s: &State) -> Value {
-    json!({"height":s.height,"block_hash":hex::encode(s.tip),"num_leaves":s.num_leaves,"live_utxos":s.live_utxos,
-        "roots":s.roots.iter().map(|root|root.map(hex::encode)).collect::<Vec<_>>()})
 }
 fn verify(
     engine: &impl Engine,
@@ -230,18 +227,9 @@ fn verify(
     );
     if let Some(path) = json_file {
         let mut file = fs::File::create_new(path)?;
-        let data = json!({
-            "chain": {
-                "genesis": hex::encode(receipt.chain.genesis),
-                "bip34_height": receipt.chain.bip34_height,
-            },
-            "before": render(&receipt.before),
-            "after": render(&receipt.after),
-            "bip30_safe_until": receipt.bip30_safe_until,
-            "statement": hex::encode(statement),
-            "seal": hex::encode(seal),
-            "program_postcard": hex::encode(encode(&program)),
-        });
+        let mut data = serde_json::to_value(receipt::ReceiptDoc::from(&receipt))?;
+        data["seal"] = hex::encode(seal).into();
+        data["program_postcard"] = hex::encode(encode(&program)).into();
         serde_json::to_writer_pretty(&mut file, &data)?;
         file.write_all(b"\n")?;
     }
@@ -314,7 +302,10 @@ pub fn run_with_args<E: Engine>(
         let root = reduce(&mut engine, profile, Path::new(input), progress, prior)?;
         fs::create_dir(dir)?;
         fs::write(dir.join("final.proof"), root.proof)?;
-        fs::write(dir.join("final.receipt"), encode(&root.receipt))?;
+        fs::write(
+            dir.join("final.receipt.json"),
+            encode_receipt_json(&root.receipt)?,
+        )?;
     }
     verify(&engine, profile, dir, json, cmd == "check")
 }
