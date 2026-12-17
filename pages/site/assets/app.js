@@ -1,39 +1,49 @@
+const STATEMENT_HASH = "6268161f218fd15479414af407153d29158a41ea3beaec026d9f104469ed70b3";
+
 const I18N = {
   en: {
-    "nav.why": "Why",
-    "nav.arch": "Architecture",
-    "nav.bench": "Benchmarks",
+    "nav.why": "Much Why",
+    "nav.arch": "Very Arch",
+    "nav.bench": "Wow Bench",
     "nav.trust": "Trust Model",
     "nav.start": "Quick Start",
-    "hero.badge": "OpenVM 2.1.0 · Utreexo · Network-Independent",
-    "hero.title": "Verify Dogecoin's UTXO set <span class=\"gradient-text\">in milliseconds.</span>",
+
+    "hero.badge": "OPENVM 2.1.0 · UTREEXO · FROZEN CIRCUIT",
+    "hero.title": "Verify Dogecoin's UTXO set <span class=\"hl-tape\">in 17 ms.</span>",
+    "hero.manifesto": "No PoW re-check. No 100 GB download. Just Math & Doge.",
     "hero.sub": "Skip downloading and replaying millions of historical blocks from genesis. Given a block hash you trust, verify a compact recursive Utreexo zero-knowledge proof and obtain the exact live UTXO accumulator root on a regular CPU.",
     "hero.ctaStart": "Get Started",
     "hero.ctaArch": "How It Works",
-    "hero.ctaGithub": "View on GitHub",
+    "hero.ctaGithub": "GitHub ↗",
     "hero.m1": "Constant proof size",
-    "hero.m2": "CPU verification time",
-    "hero.m3": "Offline verifying key",
+    "hero.m2": "CPU verify time",
+    "hero.m3": "Offline VK (OpenVM)",
+    "hero.receiptSpec": "170 appends · 3 spends · 167 live UTXOs · 4 forest roots",
     "hero.joinTitle": "N-Way Recursive Join",
     "hero.joinSub": "Chronological merge · extend",
-    "hero.wow": "such stateless · very utreexo · much verify · wow",
+
     "why.title": "Skip years of historical chain replay.",
-    "why.sub": "Stateless nodes and light clients need an authenticated snapshot of the UTXO set without trusting a centralized database or spending hours syncing from block 0.",
+    "why.sub": "Stateless nodes and light clients need an authenticated snapshot of the UTXO set without trusting a centralized database or spending days syncing from block 0.",
     "why.oldBadge": "Traditional Full Sync",
+    "why.oldCaption": "\"Still on block 241...\"",
     "why.oldTitle": "Download & replay every block from genesis",
-    "why.oldDesc": "To know which coins are unspent at height H, every new node independently downloads the entire historical chain, parses every transaction, and maintains a multi-gigabyte UTXO database on disk.",
+    "why.oldDesc": "To know which coins are unspent at height H, every new node independently downloads 100+ GB of historical blocks, parses every transaction, and maintains a multi-gigabyte UTXO database on disk.",
+    "why.oldMeterLabel": "Initial sync progress",
     "why.o1": "100+ GB chain data",
     "why.o2": "Millions of blocks replayed",
-    "why.o3": "Hours to days of sync",
+    "why.o3": "Multi-GB UTXO DB",
     "why.newBadge": "doge-utreexo",
+    "why.newCaption": "\"17 ms. Espresso still hot.\"",
     "why.newTitle": "Prove once, verify anywhere in milliseconds",
-    "why.newDesc": "A prover replays the chain inside a zkVM and maintains a compact Utreexo forest accumulator. Any verifier checks the resulting ~273 KB proof against its own trusted block hash — and as new blocks arrive, only the new suffix is proved and joined via <code>extend</code>.",
+    "why.newDesc": "A prover replays the chain inside a zkVM and updates a compact Utreexo forest accumulator. Any verifier checks the resulting ~273 KB proof against its own trusted block hash — and new blocks attach incrementally via <code>extend</code>.",
+    "why.newMeterLabel": "Offline CPU verification",
     "why.n1": "~273 KB constant proof",
     "why.n2": "17–76 ms CPU verify",
     "why.n3": "94 KB offline VK",
     "why.n4": "Incremental extend",
+
     "arch.title": "Engineered for high throughput and a frozen circuit.",
-    "arch.sub": "The same frozen guest binary works across Dogecoin mainnet, testnet, regtest, or any custom chain. Click any stage below to inspect the design.",
+    "arch.sub": "The same frozen guest binary works across Dogecoin mainnet, testnet, regtest, or any custom chain. Click any stage below to inspect the wire layout and Rust code.",
     "arch.t0": "AuxPoW-Free Witnesses",
     "arch.s0": "Strip envelopes & batch",
     "arch.t1": "Zero-Copy zkVM Guest",
@@ -42,59 +52,56 @@ const I18N = {
     "arch.s2": "Constant size & extend",
     "arch.t3": "Pinned Verification",
     "arch.s3": "Independent anchor check",
+
     "bench.title": "Pre-freeze performance on a single RTX 3090.",
-    "bench.sub": "Measured with OpenVM 2.1.0 across real Dogecoin mainnet workloads at commit <code>297e437</code> — including peak May 2023 DRC-20 inscription blocks and the heaviest historical 1,024-block window. Every proof was cross-verified by the unmodified release CPU verifier.",
+    "bench.sub": "Measured across real Dogecoin mainnet workloads at commit <code>297e437</code> — including peak May 2023 DRC-20 inscription blocks and the heaviest historical 1,024-block window. Every proof was cross-verified by the unmodified release CPU verifier.",
     "bench.k1": "Early 1,024 blocks",
     "bench.k1Sub": "7.1 s proving · 32 ms CPU verify",
     "bench.k2": "Median 1,024 blocks",
     "bench.k2Sub": "37.8k spends · 20.3 MB witness",
     "bench.k3": "Constant proof size",
-    "bench.k3Sub": "32–76 ms offline CPU verification",
+    "bench.k3Sub": "16–76 ms offline CPU verification",
     "bench.k4": "Peak GPU VRAM",
     "bench.k4Sub": "Fits comfortably on a 24 GB RTX 3090",
-    "bench.cWorkload": "Mainnet Workload",
-    "bench.cBlocks": "Blocks",
-    "bench.cWitness": "Witness",
-    "bench.cTime": "RTX 3090 Wall Time",
-    "bench.cSize": "Proof Size",
-    "bench.cVerify": "CPU Verify",
-    "bench.wEarly": "Early chain",
-    "bench.wMedian": "Median post-AuxPoW",
-    "bench.wTail": "BIP34 activation tail",
-    "bench.wSingle": "Extreme single blocks",
-    "bench.wDrc20": "Peak DRC-20 window",
-    "bench.wHeavy": "Heaviest historical window",
-    "bench.wJoin": "6-way recursive Join",
     "bench.note": "Production tip: capping each leaf batch witness at ≤ 30 MB keeps OpenVM's fast bump allocator well within guest memory limits on extreme historical windows while preserving optimal GPU proving throughput.",
+
     "trust.title": "Clear separation between state proving and consensus.",
     "trust.sub": "The zkVM circuit proves exact UTXO state transitions from genesis to your chosen tip hash — nothing more, nothing hidden.",
-    "trust.provedTitle": "Proved inside the zkVM",
+    "trust.provedBadge": "Inside zkVM",
+    "trust.provedTitle": "Strictly enforced inside the zkVM",
     "trust.p1": "Every block header links cleanly to its parent hash from genesis to your chosen tip hash.",
     "trust.p2": "Each block's transaction list matches the header's transaction Merkle root.",
     "trust.p3": "Every spent input exists in the Utreexo forest; deletes and adds (skipping unspendable <code>OP_RETURN</code> and oversize scripts) update the accumulator in exact transaction order.",
     "trust.p4": "From <code>bip34_height</code> onward, coinbase height prefixes are enforced; pre-activation blocks commit the earliest potential BIP30 collision height in <code>bip30_safe_until</code> (<code>1,386,474,927</code> on mainnet).",
+    "trust.callerBadge": "Caller Boundary",
     "trust.callerTitle": "Intentionally left to the caller",
     "trust.c1": "<strong>No PoW or fork-choice validation</strong>: the verifier supplies a consensus-accepted checkpoint (<code>height</code> + block hash).",
     "trust.c2": "<strong>No script execution or issuance checks</strong>: assumed valid because the chosen tip block is on the consensus chain.",
     "trust.c3": "<strong>No historical txid non-existence proofs</strong>: addressed via BIP34 enforcement plus the committed <code>bip30_safe_until</code> bound.",
     "trust.c4": "<strong>Verifying key provenance</strong>: reproduce <code>openvm.vk</code> and guest ELFs yourself via Docker and pin their SHA-256 digests locally.",
+
     "start.title": "Run locally in two minutes.",
     "start.sub": "The repository bundles a real Dogecoin mainnet fixture covering blocks <code>0..=168</code> so you can cross-check Rust and the independent Python reference immediately — no zkVM or full node required.",
-    "start.tabNative": "Native Check (No zkVM)",
-    "start.tabDocker": "Reproducible Docker Build",
-    "start.tabProve": "OpenVM Prove & Extend",
+    "start.tabNative": "Native (No zkVM)",
+    "start.tabDocker": "Docker Build",
+    "start.tabProve": "OpenVM Prove",
+    "start.tabExtend": "Extend Proof",
+
     "btn.copy": "Copy",
-    "btn.copied": "Copied",
+    "btn.copied": "Copied!",
+
     "ws.core": "Frozen transition circuit: legacy block parsing, Utreexo updates, BIP34 checks, Receipt & recursive seal.",
     "ws.driver": "Host orchestration: chain profiles, checkpoint verification, N-way recursive reduction & resumable checkpoints.",
     "ws.cli": "<code>doge-utreexo</code> witness producer with AuxPoW stripping, adaptive batching & native snapshot examples.",
-    "ws.openvm": "Primary OpenVM 2.1.0 guest & host with native SHA-2 precompiles, offline VK export, and SDK default parameters.",
+    "ws.openvm": "OpenVM 2.1.0 guest & host with native SHA-2 precompiles, 94 KB offline VK export, and 273 KB constant proofs.",
     "ws.docker": "Pinned Linux/amd64 Docker Buildx pipeline producing byte-identical guest ELFs, host binaries, and SHA256SUMS.",
     "ws.scripts": "Independent Python Utreexo verifier (<code>scripts/reference.py</code>), Dogecoin Core exporter, and bundled 0..=168 mainnet fixture.",
-    "road.kicker": "UPCOMING MILESTONE",
-    "road.title": "Public Mainnet Proof Portal",
-    "road.desc": "Once guest binaries are frozen and full proving from Dogecoin genesis begins, this same site will host downloadable mainnet checkpoint proofs alongside client-side verification right in the browser.",
+
+    "road.kicker": "NEXT STOP: THE MOON",
+    "road.title": "Public Mainnet Proof Portal & In-Browser Verification",
+    "road.desc": "Once guest binaries are frozen and full proving from Dogecoin genesis begins, this same GitHub Pages site will host downloadable mainnet checkpoint proofs alongside client-side WebAssembly verification right in your browser.",
     "road.cta": "Follow on GitHub →",
+    "footer.sub": "1 DOGE = 1 DOGE · 1 PROOF = 273 KB · Zero-Knowledge UTXO Proofs for Dogecoin",
   },
   zh: {
     "nav.why": "为什么需要",
@@ -102,35 +109,43 @@ const I18N = {
     "nav.bench": "性能基准",
     "nav.trust": "信任边界",
     "nav.start": "快速上手",
-    "hero.badge": "OpenVM 2.1.0 · Utreexo · 跨网络通用电路",
-    "hero.title": "<span class=\"gradient-text\">毫秒级验证</span> Dogecoin 全量 UTXO 状态。",
-    "hero.sub": "无需从创世块下载和重放数百万个历史区块。只要提供你信任的区块哈希，即可在普通 CPU 上通过紧凑的递归 Utreexo 零知识证明，瞬间验证该高度下的精确 UTXO 累加器根。",
+
+    "hero.badge": "OPENVM 2.1.0 · UTREEXO · 跨链通用冻结电路",
+    "hero.title": "<span class=\"hl-tape\">17 ms 毫秒级</span> 验证 Dogecoin 全量 UTXO 状态。",
+    "hero.manifesto": "不重算 PoW。不下载 100 GB 历史区块。纯数学 + 柴犬。",
+    "hero.sub": "无需从创世块下载和重放数百万个历史区块。只要提供你信任的区块哈希，即可在普通 CPU 上通过紧凑的递归 Utreexo 零知识证明，瞬间确认该高度的精确 UTXO 累加器根。",
     "hero.ctaStart": "快速上手",
     "hero.ctaArch": "查看架构",
-    "hero.ctaGithub": "访问 GitHub",
+    "hero.ctaGithub": "访问 GitHub ↗",
     "hero.m1": "恒定证明体积",
-    "hero.m2": "普通 CPU 验证耗时",
-    "hero.m3": "离线验证密钥体积",
+    "hero.m2": "CPU 验证耗时",
+    "hero.m3": "离线验证密钥 (OpenVM)",
+    "hero.receiptSpec": "170 次追加 · 3 笔花费 · 167 活跃 UTXO · 4 个森林根",
     "hero.joinTitle": "N 路递归合并（Join）",
     "hero.joinSub": "按区块顺序合并 · extend 增量续接",
-    "hero.wow": "such stateless · very utreexo · 毫秒验证 · much wow",
+
     "why.title": "告别漫长的历史区块重放。",
-    "why.sub": "无状态节点与轻客户端需要可信的 UTXO 状态快照，但既不想信任中心化数据库，也不想花费数小时从创世块重头同步。",
+    "why.sub": "无状态节点与轻客户端需要可信的 UTXO 状态快照，但既不想信任中心化数据库，也不想花费数小时甚至数天从创世块重头同步。",
     "why.oldBadge": "传统全节点同步",
+    "why.oldCaption": "“才同步到第 241 块……”",
     "why.oldTitle": "从创世块下载并重放全部历史区块",
-    "why.oldDesc": "为了获知高度 H 上哪些币尚未花费，每个新节点都必须独立下载全链历史、逐笔解析交易，并在本地磁盘维护数 GB 的 UTXO 数据库。",
+    "why.oldDesc": "为了获知高度 H 上哪些币尚未花费，每个新节点都必须独立下载 100+ GB 全链历史、逐笔解析交易，并在本地磁盘维护数 GB 的 UTXO 数据库。",
+    "why.oldMeterLabel": "初始同步进度",
     "why.o1": "100+ GB 历史区块数据",
     "why.o2": "重放数百万个区块",
-    "why.o3": "耗时数小时甚至数天",
+    "why.o3": "数 GB 本地 UTXO 库",
     "why.newBadge": "doge-utreexo",
+    "why.newCaption": "“17 ms 验完，咖啡还是热的。”",
     "why.newTitle": "一次证明，随处毫秒级独立验证",
     "why.newDesc": "证明者在 zkVM 内重放链历史并维护紧凑的 Utreexo 森林累加器。任何验证者只需对照自己信任的区块哈希，校验约 273 KB 的证明；随着新区块不断产生，只需为新增区块生成证明并通过 <code>extend</code> 续接。",
+    "why.newMeterLabel": "离线 CPU 校验",
     "why.n1": "约 273 KB 恒定证明",
     "why.n2": "17–76 ms CPU 验证",
     "why.n3": "94 KB 离线验证密钥",
     "why.n4": "支持 extend 增量续接",
+
     "arch.title": "为高吞吐量与冻结电路而生。",
-    "arch.sub": "同一份冻结后的 guest 二进制可用于 Dogecoin 主网、测试网、regtest 或任意自定义链。点击下方各阶段查看实现细节。",
+    "arch.sub": "同一份冻结后的 guest 二进制可用于 Dogecoin 主网、测试网、regtest 或任意自定义链。点击下方各阶段查看线格式与核心 Rust 实现。",
     "arch.t0": "剥离 AuxPoW 的 Witness",
     "arch.s0": "剔除合并挖矿外壳并分批",
     "arch.t1": "零拷贝 zkVM 电路",
@@ -139,59 +154,56 @@ const I18N = {
     "arch.s2": "体积恒定 · 增量 extend",
     "arch.t3": "离线锚定校验",
     "arch.s3": "独立核对区块哈希与密钥",
+
     "bench.title": "单张 RTX 3090 冻结前实测性能。",
-    "bench.sub": "基于 OpenVM 2.1.0 与 commit <code>297e437</code> 在真实 Dogecoin 主网区间实测——覆盖 2023 年 5 月 DRC-20 铭文高峰与历史最重的 1,024 区块窗口。所有证明均通过未修改的 release CPU 验证器交叉校验。",
+    "bench.sub": "基于 commit <code>297e437</code> 在真实 Dogecoin 主网区间实测——覆盖 2023 年 5 月 DRC-20 铭文高峰与历史最重的 1,024 区块窗口。所有证明均通过未修改的 release CPU 验证器交叉校验。",
     "bench.k1": "早期 1,024 区块",
     "bench.k1Sub": "证明仅 7.1 s · CPU 验证 32 ms",
     "bench.k2": "中位 1,024 区块",
     "bench.k2Sub": "3.78 万笔花费 · 20.3 MB witness",
     "bench.k3": "恒定证明体积",
-    "bench.k3Sub": "32–76 ms 离线 CPU 验证",
+    "bench.k3Sub": "16–76 ms 离线 CPU 验证",
     "bench.k4": "GPU 峰值显存",
     "bench.k4Sub": "单张 24 GB RTX 3090 充裕运行",
-    "bench.cWorkload": "主网实测区间",
-    "bench.cBlocks": "区块数",
-    "bench.cWitness": "Witness",
-    "bench.cTime": "RTX 3090 总耗时",
-    "bench.cSize": "证明体积",
-    "bench.cVerify": "CPU 验证",
-    "bench.wEarly": "早期区块",
-    "bench.wMedian": "AuxPoW 后中位区间",
-    "bench.wTail": "BIP34 激活前尾部",
-    "bench.wSingle": "极端单块（大块 / 高输入）",
-    "bench.wDrc20": "DRC-20 铭文高峰窗口",
-    "bench.wHeavy": "历史最重窗口",
-    "bench.wJoin": "6 路递归合并（Join）",
     "bench.note": "生产建议：将单个叶子批次的 witness 控制在 ≤ 30 MB 以内，可在极端历史窗口下保持 OpenVM bump 分配器内存充裕，同时维持最佳 GPU 证明吞吐。",
+
     "trust.title": "状态证明与共识选择的清晰边界。",
     "trust.sub": "zkVM 电路只证明从创世块到目标区块哈希之间的 UTXO 状态转换完全正确——克制、透明、无隐藏假设。",
-    "trust.provedTitle": "zkVM 内部严格证明的内容",
+    "trust.provedBadge": "zkVM 内部证明",
+    "trust.provedTitle": "zkVM 内部严格保证的内容",
     "trust.p1": "从创世块到目标高度的每个区块头严格首尾相连，终点等于你指定的区块哈希。",
     "trust.p2": "每个区块的交易列表严格匹配区块头中的交易 Merkle 根。",
     "trust.p3": "每笔花费的输入均存在于当前 Utreexo 森林中，按交易精确顺序执行删除与新增（自动跳过不可花费的 <code>OP_RETURN</code> 与超长脚本）。",
     "trust.p4": "自 <code>bip34_height</code> 起强制校验 coinbase 高度前缀；激活前的区块将最早潜在 BIP30 冲突高度写入 <code>bip30_safe_until</code>（主网为 <code>1,386,474,927</code>）。",
+    "trust.callerBadge": "调用方边界",
     "trust.callerTitle": "刻意留给调用方负责的内容",
     "trust.c1": "<strong>不验证 PoW 或共识分叉</strong>：验证方须自行提供共识认可的检查点（<code>height</code> + 区块哈希）。",
     "trust.c2": "<strong>不执行脚本或增发规则校验</strong>：假定所选检查点位于有效的共识主链上。",
     "trust.c3": "<strong>不做全历史 txid 不存在性证明</strong>：由 BIP34 规则与回执提交的 <code>bip30_safe_until</code> 安全上界覆盖。",
     "trust.c4": "<strong>验证密钥来源可信</strong>：建议自行通过 Docker 可重复构建生成 <code>openvm.vk</code> 与 guest ELF，并在本地固定其 SHA-256 指纹。",
+
     "start.title": "两分钟本地跑通。",
     "start.sub": "仓库内置了真实的 Dogecoin 主网 <code>0..=168</code> 区块测试集，仅需 Rust 与 Python 3 即可直接运行完整状态重放与交叉校验，无需配置 zkVM 或同步全节点。",
-    "start.tabNative": "原生校验（无需 zkVM）",
-    "start.tabDocker": "Docker 可重复构建",
-    "start.tabProve": "OpenVM 生成与续接证明",
+    "start.tabNative": "原生校验（无 zkVM）",
+    "start.tabDocker": "Docker 构建",
+    "start.tabProve": "OpenVM 证明",
+    "start.tabExtend": "增量续接",
+
     "btn.copy": "复制",
-    "btn.copied": "已复制",
-    "ws.core": "冻结的状态转换电路：传统交易解析、Utreexo 更新、BIP34 校验、回执与递归封条。",
+    "btn.copied": "已复制!",
+
+    "ws.core": "冻结的核心状态转移电路：传统交易解析、Utreexo 更新、BIP34 校验、回执与递归 seal。",
     "ws.driver": "宿主机编排层：链配置、检查点校验、N 路递归归约与断点续跑。",
-    "ws.cli": "<code>doge-utreexo</code> witness 生成器，负责剥离 AuxPoW、分批与原生快照示例。",
-    "ws.openvm": "OpenVM 2.1.0 guest 与 host，接入原生 SHA-2 预编译、离线 VK 导出与 SDK 默认系统参数。",
-    "ws.docker": "固定工具链的 Linux/amd64 Docker Buildx 构建流水线，产出字节级一致的 guest ELF 与 SHA256SUMS。",
-    "ws.scripts": "独立 Python Utreexo 验证器（<code>scripts/reference.py</code>）、Dogecoin Core 导出工具与 0..=168 主网测试集。",
-    "road.kicker": "下一阶段计划",
-    "road.title": "主网公开证明与浏览器独立验证",
-    "road.desc": "待 guest 二进制正式冻结并从 Dogecoin 创世块启动全量证明后，我们将直接在当前 Pages 站点开放主网检查点证明下载，并提供基于 WebAssembly 的浏览器本地独立验证。",
+    "ws.cli": "<code>doge-utreexo</code> witness 生成器，负责剥离 AuxPoW、自适应分批与原生快照示例。",
+    "ws.openvm": "OpenVM 2.1.0 guest 与 host，接入原生 SHA-2 预编译、94 KB 离线 VK 与 ~273 KB 恒定证明。",
+    "ws.docker": "固定工具链的 Linux/amd64 Docker Buildx 构建流水线，产出字节级一致的 guest ELF、宿主机程序与 SHA256SUMS。",
+    "ws.scripts": "独立 Python Utreexo 验证器（<code>scripts/reference.py</code>）、Dogecoin Core 导出工具与内置 0..=168 主网测试集。",
+
+    "road.kicker": "下一站：月球",
+    "road.title": "主网公开证明站与浏览器本地验证",
+    "road.desc": "待 guest 二进制正式冻结并从 Dogecoin 创世块启动全量证明后，当前 GitHub Pages 站点将直接开放主网检查点证明下载，并提供基于 WebAssembly 的浏览器端独立验证。",
     "road.cta": "在 GitHub 关注进展 →",
+    "footer.sub": "1 DOGE = 1 DOGE · 1 PROOF = 273 KB · Dogecoin 零知识 UTXO 状态证明",
   },
 };
 
@@ -317,7 +329,7 @@ doge-openvm extend NEW_TIP ./prev-proof ./new-batches ./next-proof`,
   {
     en: {
       title: "Offline verification anchored to your own trusted tip",
-      desc: "Verifiers never trust a prover's binary or verifying key. Reproduce openvm.vk byte-for-byte with Docker, pin its SHA-256 digest, and verify any proof against your own consensus block hash in ~17–76 ms.",
+      desc: "Verifiers never trust a prover's binary or verifying key. Reproduce openvm.vk byte-for-byte with Docker, pin its SHA-256 digest, and verify any proof against your own consensus block hash in ~16–76 ms.",
       bullets: [
         "Pin keys/openvm.vk (94 KB) from your own reproducible Docker build",
         "Checkpoints accept named fixtures, HEIGHT@HASH, or GENESIS:BIP34_HEIGHT/HEIGHT@HASH",
@@ -336,7 +348,7 @@ python3 scripts/reference.py --check verified.json ./proof-dir/final.receipt.jso
     },
     zh: {
       title: "基于自有可信区块哈希的离线快速验证",
-      desc: "验证方不需要信任证明者提供的二进制或验证密钥。通过 Docker 自行复现字节级一致的 openvm.vk 并固定其 SHA-256 指纹，即可在 17–76 ms 内对照你自己的可信区块哈希完成校验。",
+      desc: "验证方不需要信任证明者提供的二进制或验证密钥。通过 Docker 自行复现字节级一致的 openvm.vk 并固定其 SHA-256 指纹，即可在 16–76 ms 内对照你自己的可信区块哈希完成校验。",
       bullets: [
         "通过本地 Docker 构建固定 94 KB 的离线验证密钥 keys/openvm.vk",
         "支持内置测试集、主网 HEIGHT@HASH 或自定义链 GENESIS:BIP34_HEIGHT/HEIGHT@HASH",
@@ -353,6 +365,79 @@ doge-openvm --trusted-vk artifacts/release/keys/openvm.vk "$pin" \\
 # 使用独立 Python 参考实现交叉核对回执与 statement 哈希
 python3 scripts/reference.py --check verified.json ./proof-dir/final.receipt.json`,
     },
+  },
+];
+
+const BENCH_OPENVM_ROWS = [
+  {
+    en: "Early chain",
+    zh: "早期区块",
+    range: "1–1,024 · 3 spends",
+    blocks: "1,024",
+    witness: "0.20 MB",
+    time: "10.8 s (7.1 s prove)",
+    size: "273 KB",
+    verify: "32 ms",
+  },
+  {
+    en: "Median post-AuxPoW",
+    zh: "AuxPoW 后中位区间",
+    range: "447,489–448,512 · 37.8k spends",
+    blocks: "1,024",
+    witness: "20.3 MB",
+    time: "416 s (6.9 min)",
+    size: "321 KB",
+    verify: "36 ms",
+  },
+  {
+    en: "BIP34 activation tail",
+    zh: "BIP34 激活前尾部",
+    range: "1,033,360–1,034,383 · 29.1k spends",
+    blocks: "1,024",
+    witness: "13.6 MB",
+    time: "272 s (4.5 min)",
+    size: "321 KB",
+    verify: "36 ms",
+  },
+  {
+    en: "Extreme single blocks",
+    zh: "极端单块（大块 / 高输入）",
+    range: "#4734712 (~1 MB) · #5195629 · #5858228 (6,717 inputs)",
+    blocks: "1",
+    witness: "1.5–2.1 MB",
+    time: "32.3–49.3 s",
+    size: "273–321 KB",
+    verify: "34–36 ms",
+  },
+  {
+    en: "Peak DRC-20 window",
+    zh: "DRC-20 铭文高峰窗口",
+    range: "4,734,688–4,734,751 · 86.6k spends",
+    blocks: "64",
+    witness: "40.3 MB",
+    time: "586 s (9.8 min)",
+    size: "321 KB",
+    verify: "36 ms",
+  },
+  {
+    en: "Heaviest historical window",
+    zh: "历史最重窗口",
+    range: "107,521–108,544 · 167.5k spends",
+    blocks: "1,024",
+    witness: "90.1 MB",
+    time: "1,130 + 1,060 s (split 586+438)",
+    size: "321 KB",
+    verify: "36 ms",
+  },
+  {
+    en: "6-way recursive Join",
+    zh: "6 路递归合并（Join）",
+    range: "1–168 · 6 leaves → 6-way Join → extend",
+    blocks: "168",
+    witness: "34 KB",
+    time: "5.65 s (2-way: 4.00 s)",
+    size: "273 KB",
+    verify: "51 ms",
   },
 ];
 
@@ -374,7 +459,7 @@ git clone https://github.com/lightsing/doge-utreexo.git
 cd doge-utreexo
 scripts/docker-build.sh artifacts/release
 
-# Inspect SHA256SUMS across clean builds
+# Two clean builds into different folders produce identical SHA256SUMS
 cat artifacts/release/SHA256SUMS`,
 
   prove: `export RELEASE="$PWD/artifacts/release"
@@ -385,9 +470,37 @@ export DOGE_OPENVM_ELF="$RELEASE/guest/openvm.elf"
 doge-utreexo spend target/batches --blocks-per-proof 84
 doge-openvm --progress target/checkpoints prove spend target/batches target/proof
 
-# 2. Verify with your pinned offline verifying key
+# 2. Verify with your pinned offline verifying key (~17 ms)
 pin=$(awk '$2 == "keys/openvm.vk" {print $1}' "$RELEASE/SHA256SUMS")
 doge-openvm --trusted-vk "$RELEASE/keys/openvm.vk" "$pin" check spend target/proof`,
+
+  extend: `# Prove block 1 from genesis
+doge-utreexo demo target/first
+doge-openvm prove demo target/first target/prefix
+
+# Prepare ONLY block 2, then join it onto the existing proof
+doge-utreexo pair target/second --after 1
+doge-openvm extend pair target/prefix target/second target/two-blocks
+doge-openvm verify pair target/two-blocks`,
+};
+
+const DOGE_TIPS = {
+  native: {
+    en: "No GPU? No zkVM? No problem. Rust + Python 3 replay the bundled mainnet 0..=168 fixture in seconds and output the exact same 64-hex statement hash.",
+    zh: "没 GPU、没装 zkVM 也能立刻试跑：只要有 Rust 和 Python 3，几秒内就能跑完内置的 0..=168 主网样例，两边算出字节级一致的 64 位 statement 哈希。",
+  },
+  docker: {
+    en: "Don't trust a prover's verifying key. Build openvm.vk and the guest ELF yourself in pinned Linux/amd64 Docker — two clean runs match byte for byte.",
+    zh: "永远别直接信任证明者给的验证密钥！用固定版本的 Linux/amd64 Docker 自己编一份 openvm.vk 和 guest ELF，两次全新构建的 SHA256SUMS 字节级完全一致。",
+  },
+  prove: {
+    en: "Pass --progress so long proving runs resume cleanly after interrupts. Once finished, pin openvm.vk from your own SHA256SUMS for fast offline CPU checks.",
+    zh: "长区间证明记得加 --progress 支持断点续跑；完成后对照你自己构建出的 SHA256SUMS 固定 openvm.vk，即可离线毫秒级验证。",
+  },
+  extend: {
+    en: "New blocks arrived? Never re-prove from genesis. Generate witnesses with --after HEIGHT and glue only the new suffix onto your existing proof via extend.",
+    zh: "主网出新块了？绝不从创世块重算！用 --after 高度 只打包新增区块，再用 extend 直接拼到旧证明上即可。",
+  },
 };
 
 const state = {
@@ -405,6 +518,27 @@ function escapeHtml(s) {
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;");
+}
+
+function copyText(text) {
+  if (navigator.clipboard && window.isSecureContext) {
+    return navigator.clipboard.writeText(text);
+  }
+  return new Promise((resolve) => {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand("copy");
+    } catch {
+      // ignore fallback errors
+    }
+    document.body.removeChild(ta);
+    resolve();
+  });
 }
 
 function renderArchStage() {
@@ -428,8 +562,48 @@ function renderArchStage() {
   `;
 }
 
+function renderBenchTable() {
+  const wrap = document.getElementById("bench-table-wrap");
+  const isZh = state.lang === "zh";
+  const headers = isZh
+    ? ["主网实测区间", "区块数", "Witness", "RTX 3090 总耗时", "证明体积", "CPU 验证"]
+    : ["Mainnet Workload", "Blocks", "Witness", "RTX 3090 Wall Time", "Proof Size", "CPU Verify"];
+
+  wrap.innerHTML = `
+    <table class="bench-table">
+      <thead>
+        <tr>
+          <th>${headers[0]}</th>
+          <th class="num">${headers[1]}</th>
+          <th class="num">${headers[2]}</th>
+          <th class="num">${headers[3]}</th>
+          <th class="num">${headers[4]}</th>
+          <th class="num">${headers[5]}</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${BENCH_OPENVM_ROWS.map((r) => `
+          <tr>
+            <td>
+              <strong>${escapeHtml(isZh ? r.zh : r.en)}</strong>
+              <span class="wl-range">${escapeHtml(r.range)}</span>
+            </td>
+            <td class="num">${escapeHtml(r.blocks)}</td>
+            <td class="num">${escapeHtml(r.witness)}</td>
+            <td class="num win">${escapeHtml(r.time)}</td>
+            <td class="num">${escapeHtml(r.size)}</td>
+            <td class="num">${escapeHtml(r.verify)}</td>
+          </tr>
+        `).join("")}
+      </tbody>
+    </table>
+  `;
+}
+
 function renderCommand() {
   document.getElementById("terminal-code").textContent = COMMANDS[state.cmd] || COMMANDS.native;
+  const tip = DOGE_TIPS[state.cmd]?.[state.lang] || DOGE_TIPS.native.en;
+  document.getElementById("doge-cmd-tip").textContent = tip;
 }
 
 function applyLang(lang, { persist = false } = {}) {
@@ -449,48 +623,40 @@ function applyLang(lang, { persist = false } = {}) {
       el.textContent = html;
     }
   });
+
   renderArchStage();
+  renderBenchTable();
+  renderCommand();
 }
 
 function initTheme() {
-  const saved = localStorage.getItem("doge-utreexo-theme");
-  const theme = saved === "light" || saved === "dark" ? saved : "dark";
+  const saved = localStorage.getItem("doge-utreexo-theme-v2");
+  const theme = saved === "dark" || saved === "light" ? saved : "light";
   document.documentElement.setAttribute("data-theme", theme);
 
   document.getElementById("theme-toggle").addEventListener("click", () => {
-    const current = document.documentElement.getAttribute("data-theme") || "dark";
-    const next = current === "dark" ? "light" : "dark";
+    const current = document.documentElement.getAttribute("data-theme") || "light";
+    const next = current === "light" ? "dark" : "light";
     document.documentElement.setAttribute("data-theme", next);
-    localStorage.setItem("doge-utreexo-theme", next);
+    localStorage.setItem("doge-utreexo-theme-v2", next);
   });
-}
-
-function initScrollReveal() {
-  const els = document.querySelectorAll(".reveal");
-  if (!("IntersectionObserver" in window)) {
-    els.forEach((el) => el.classList.add("in"));
-    return;
-  }
-  const io = new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) {
-        if (entry.isIntersecting) {
-          entry.target.classList.add("in");
-          io.unobserve(entry.target);
-        }
-      }
-    },
-    { threshold: 0.12, rootMargin: "0px 0px -24px 0px" },
-  );
-  els.forEach((el) => io.observe(el));
 }
 
 function main() {
   initTheme();
-  initScrollReveal();
 
   document.getElementById("lang-en").addEventListener("click", () => applyLang("en", { persist: true }));
   document.getElementById("lang-zh").addEventListener("click", () => applyLang("zh", { persist: true }));
+
+  document.getElementById("copy-stmt-btn").addEventListener("click", () => {
+    const tag = document.getElementById("copy-stmt-tag");
+    copyText(STATEMENT_HASH).then(() => {
+      tag.textContent = t("btn.copied");
+      setTimeout(() => {
+        tag.textContent = t("btn.copy");
+      }, 1300);
+    });
+  });
 
   document.querySelectorAll(".arch-tab").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -518,18 +684,17 @@ function main() {
 
   document.getElementById("copy-cmd-btn").addEventListener("click", (e) => {
     const btn = e.currentTarget;
-    navigator.clipboard.writeText(COMMANDS[state.cmd]).then(() => {
+    copyText(COMMANDS[state.cmd]).then(() => {
       btn.textContent = t("btn.copied");
       setTimeout(() => {
         btn.textContent = t("btn.copy");
-      }, 1200);
+      }, 1300);
     });
   });
 
   const savedLang = localStorage.getItem("doge-utreexo-lang-v1");
   const initialLang = savedLang === "zh" ? "zh" : "en";
   applyLang(initialLang);
-  renderCommand();
 }
 
 main();
