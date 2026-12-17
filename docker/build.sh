@@ -6,7 +6,7 @@ source docker/env.sh
 out=${1:-/out/release}
 [[ $out = /* && ! -e $out ]] || { echo "provide a new absolute output directory" >&2; exit 2; }
 mkdir -p "$out"/{bin,guest,keys,manifests}
-cargo +"$HOST_TOOLCHAIN" build --locked --release
+cargo +"$HOST_TOOLCHAIN" build --locked --release -p doge-utreexo
 install -m755 target/release/doge-utreexo "$out/bin/"
 for backend in openvm sp1; do
     bash scripts/backend.sh "$backend" build
@@ -28,8 +28,8 @@ install -m644 backends/sp1/guest/target/elf-compilation/riscv64im-succinct-zkvm-
     protoc --version
     printf 'SOURCE_DATE_EPOCH=%s\n' "$SOURCE_DATE_EPOCH"
 } >"$out/manifests/tools.txt"
-sha256sum Cargo.lock backends/driver/Cargo.lock backends/*/*/Cargo.lock >"$out/manifests/locks.sha256"
-find Cargo.toml Cargo.lock src fixtures examples tests backends docker scripts -name target -prune -o \
+sha256sum Cargo.lock backends/*/*/Cargo.lock >"$out/manifests/locks.sha256"
+find Cargo.toml Cargo.lock crates fixtures backends docker scripts -name target -prune -o \
   -type f \( -name '*.rs' -o -name '*.lock' -o -name '*.toml' -o -name '*.bin' -o -name '*.hex' \
   -o -name '*.txt' -o -name '*.sh' -o -name '*.py' \) -print0 \
   | LC_ALL=C sort -z | xargs -0 sha256sum >"$out/manifests/source.sha256"

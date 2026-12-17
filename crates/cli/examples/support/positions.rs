@@ -1,6 +1,6 @@
 //! Native cross-check for a chronological Utreexo snapshot. Original append
 //! ordinals are extra historical information that a sorted UTXO set omits.
-use doge_utreexo::Hash;
+use doge_utreexo_core::Hash;
 use rustreexo::{
     node_hash::{AccumulatorHash, BitcoinNodeHash as Leaf},
     stump::Stump,

@@ -114,15 +114,15 @@ mod tests {
 
     fn node(from: u32, to: u32) -> Node {
         let receipt = Receipt {
-            chain: doge_utreexo::Chain::MAINNET,
-            bip30_safe_until: doge_utreexo::NO_BIP30_MATCH,
+            chain: crate::MAINNET,
+            bip30_safe_until: doge_utreexo_core::NO_BIP30_MATCH,
             before: State {
                 height: from,
-                ..State::genesis(doge_utreexo::GENESIS)
+                ..State::genesis(crate::GENESIS)
             },
             after: State {
                 height: to,
-                ..State::genesis(doge_utreexo::GENESIS)
+                ..State::genesis(crate::GENESIS)
             },
         };
         let proof = receipt.seal(TestVerifier.program()).to_vec();

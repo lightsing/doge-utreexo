@@ -5,10 +5,8 @@ RUN bash docker/install.sh
 
 FROM compiler AS builder
 COPY Cargo.toml Cargo.lock ./
-COPY src/ src/
+COPY crates/ crates/
 COPY fixtures/ fixtures/
-COPY tests/ tests/
-COPY examples/ examples/
 COPY scripts/ scripts/
 COPY backends/ backends/
 RUN bash docker/build.sh /out/release

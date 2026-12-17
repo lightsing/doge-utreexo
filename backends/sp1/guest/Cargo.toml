@@ -5,7 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-doge-utreexo = { path = "../../.." }
+doge-utreexo-core = { path = "../../../crates/core" }
 sp1-zkvm = { version = "=6.10.0", features = ["verify"] }
 
 [patch.crates-io]

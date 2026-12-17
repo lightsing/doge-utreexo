@@ -1,0 +1,22 @@
+[package]
+name = "doge-utreexo-core"
+version = "0.3.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+postcard = { version = "1", default-features = false, features = ["alloc"] }
+planchet-consensus = { git = "https://github.com/DogeOS69/planchet.git", rev = "e7e341264764dbfe2b073f13588f06d514f07af5" }
+sha2 = "0.10"
+rustreexo = { version = "=0.7.0", default-features = false }
+
+[features]
+openvm = ["dep:openvm-sha2", "dep:openvm-sha2-guest"]
+
+[target.'cfg(target_os = "zkvm")'.dependencies]
+openvm-sha2 = { git = "https://github.com/openvm-org/openvm.git", tag = "v2.1.0", optional = true, default-features = false }
+openvm-sha2-guest = { git = "https://github.com/openvm-org/openvm.git", tag = "v2.1.0", optional = true, default-features = false }
+
+[dev-dependencies]
+hex = "0.4"

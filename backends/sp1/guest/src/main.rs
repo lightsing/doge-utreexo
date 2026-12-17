@@ -1,5 +1,5 @@
 #![no_main]
-use doge_utreexo::{
+use doge_utreexo_core::{
     hash,
     protocol::{Program, Request, decode},
 };

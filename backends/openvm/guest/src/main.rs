@@ -1,4 +1,4 @@
-use doge_utreexo::protocol::{Program, Request, decode};
+use doge_utreexo_core::protocol::{Program, Request, decode};
 use openvm::io::{read_vec, reveal_bytes32};
 use openvm_verify_stark_guest::{ProofOutput, verify_stark};
 

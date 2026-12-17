@@ -1,5 +1,6 @@
 //! Scan the pinned Dogecoin mainnet prefix from scripts/core_blocks.py.
-use doge_utreexo::{ANCHOR, GENESIS, HEIGHT, bip30_candidate as candidate, display, double};
+use doge_utreexo_core::{bip30_candidate as candidate, display, double};
+use doge_utreexo_driver::{ANCHOR, GENESIS, HEIGHT};
 use planchet_consensus::{BlockRef, DecodeLimits};
 use std::{
     collections::BTreeMap,

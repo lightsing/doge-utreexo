@@ -1,0 +1,15 @@
+[package]
+name = "doge-utreexo"
+version = "0.3.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+doge-utreexo-core = { path = "../core" }
+doge-utreexo-driver = { path = "../driver" }
+hex = "0.4"
+rustreexo = { version = "=0.7.0", default-features = false }
+
+[dev-dependencies]
+hex-literal = "0.4"
+planchet-consensus = { git = "https://github.com/DogeOS69/planchet.git", rev = "e7e341264764dbfe2b073f13588f06d514f07af5" }

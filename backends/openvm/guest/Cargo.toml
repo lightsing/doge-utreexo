@@ -5,6 +5,6 @@ edition = "2024"
 publish = false
 
 [dependencies]
-doge-utreexo = { path = "../../..", features = ["openvm"] }
+doge-utreexo-core = { path = "../../../crates/core", features = ["openvm"] }
 openvm = { git = "https://github.com/openvm-org/openvm.git", tag = "v2.1.0", features = ["std"] }
 openvm-verify-stark-guest = { git = "https://github.com/openvm-org/openvm.git", tag = "v2.1.0" }

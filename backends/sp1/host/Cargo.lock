@@ -354,15 +354,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "doge-utreexo-driver"
-version = "0.3.0"
-dependencies = [
- "doge-utreexo",
- "hex",
- "serde_json",
-]
-
-[[package]]
 name = "bs58"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -950,23 +941,32 @@ name = "doge-sp1"
 version = "0.3.0"
 dependencies = [
  "bincode",
+ "doge-utreexo-core",
  "doge-utreexo-driver",
- "doge-utreexo",
  "sp1-build",
  "sp1-sdk",
 ]
 
 [[package]]
-name = "doge-utreexo"
+name = "doge-utreexo-core"
 version = "0.3.0"
 dependencies = [
- "hex",
- "hex-literal",
  "planchet-consensus",
  "postcard",
  "rustreexo",
  "serde",
  "sha2",
+]
+
+[[package]]
+name = "doge-utreexo-driver"
+version = "0.3.0"
+dependencies = [
+ "doge-utreexo-core",
+ "hex",
+ "hex-literal",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

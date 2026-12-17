@@ -1,7 +1,8 @@
 //! Native check using original append ordinals and the final live set.
 #[path = "support/positions.rs"]
 mod positions;
-use doge_utreexo::{protocol::*, *};
+use doge_utreexo_core::{protocol::*, *};
+use doge_utreexo_driver::{Profile, require_anchor};
 use std::{
     collections::BTreeMap,
     env,
@@ -68,7 +69,7 @@ fn main() -> Res<()> {
         _ => return Err("usage: snapshot ARCHIVE PROFILE [--receipt NEW_FILE]".into()),
     };
     let receipt = snapshot(BufReader::new(File::open(file)?), profile)?;
-    receipt.require_anchor(profile)?;
+    require_anchor(&receipt, profile)?;
     if let Some(path) = out {
         File::create_new(path)?.write_all(&encode(&receipt))?;
     }

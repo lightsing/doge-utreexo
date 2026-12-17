@@ -1,8 +1,6 @@
 //! Checkpoint-relative UTXO reconstruction. This does not judge chain validity.
 mod node;
 pub mod protocol;
-#[cfg(not(target_os = "zkvm"))]
-use hex_literal::hex;
 use node::Node;
 use planchet_consensus::{BlockRef, DecodeLimits};
 use rustreexo::{node_hash::BitcoinNodeHash as Leaf, proof::Proof, stump::Stump};
@@ -12,31 +10,11 @@ pub type Key = (Hash, u32);
 
 pub type Hash = [u8; 32];
 pub type Result<T> = std::result::Result<T, &'static str>;
-#[cfg(not(target_os = "zkvm"))]
-pub const HEIGHT: u32 = 1_034_383;
-// Display order. The consensus constant is NOT the hash of block HEIGHT.
-#[cfg(not(target_os = "zkvm"))]
-pub const CORE_BIP34: Hash =
-    hex!("80d1364201e5df97e696c03bdd24dc885e8617b9de51e453c10a4f629b1e797a");
-#[cfg(not(target_os = "zkvm"))]
-pub const ANCHOR: Hash = hex!("251f53c3e66f122347b7667c45aaadfffb52c2a05b8c80edcce68450b639f7f6");
-#[cfg(not(target_os = "zkvm"))]
-pub const GENESIS: Hash = hex!("1a91e3dace36e2be3bf030a65679fe821aa1d6ef92e7c9902eb318182c355691");
-#[cfg(not(target_os = "zkvm"))]
-pub const DEMO: Hash = hex!("82bc68038f6034c0596b6e313729793a887fded6e92a31fbdf70863f89d9bea2");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Chain {
     pub genesis: Hash,
     pub bip34_height: u32,
-}
-
-#[cfg(not(target_os = "zkvm"))]
-impl Chain {
-    pub const MAINNET: Self = Self {
-        genesis: GENESIS,
-        bip34_height: HEIGHT,
-    };
 }
 
 pub fn hash(b: &[u8]) -> Hash {

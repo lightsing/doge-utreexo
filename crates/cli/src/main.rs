@@ -1,5 +1,6 @@
 //! Witness producer. Only the producer needs a full Utreexo forest.
-use doge_utreexo::{protocol::*, *};
+use doge_utreexo_core::{protocol::*, *};
+use doge_utreexo_driver::Profile;
 use rustreexo::{mem_forest::MemForest, node_hash::BitcoinNodeHash as Leaf};
 use std::{
     collections::BTreeMap,
@@ -201,7 +202,7 @@ fn main() -> Res<()> {
         if profile.target().0 > 168 {
             return Err("use prepare with an archive for this height".into());
         }
-        let blocks = Cursor::new(include_bytes!("../fixtures/mainnet-0-168.bin"));
+        let blocks = Cursor::new(include_bytes!("../../../fixtures/mainnet-0-168.bin"));
         prepare(blocks, profile, dir, batch, skip)
     }
 }

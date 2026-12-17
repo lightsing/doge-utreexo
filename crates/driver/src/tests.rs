@@ -1,19 +1,23 @@
-use super::*;
-use protocol::*;
+use crate::{ANCHOR, GENESIS, HEIGHT, MAINNET, Profile, require_anchor};
+use doge_utreexo_core::{protocol::*, *};
+use hex_literal::hex;
+use planchet_consensus::DecodeLimits;
 
 fn bytes(s: &str) -> Vec<u8> {
     hex::decode(s.trim()).unwrap()
 }
 fn one() -> Vec<u8> {
-    bytes(include_str!("../fixtures/1.hex"))
+    bytes(include_str!("../../../fixtures/1.hex"))
 }
 
 #[test]
 fn historical_bip34_mismatch_keeps_bip30_active() {
-    let early = bytes(include_str!("../fixtures/1032483.hex"));
-    let prev = bytes(include_str!("../fixtures/1034382.hex"));
-    let block = bytes(include_str!("../fixtures/1034383.hex"));
-    let child = bytes(include_str!("../fixtures/1034384.hex"));
+    const CORE_BIP34: Hash =
+        hex!("80d1364201e5df97e696c03bdd24dc885e8617b9de51e453c10a4f629b1e797a");
+    let early = bytes(include_str!("../../../fixtures/1032483.hex"));
+    let prev = bytes(include_str!("../../../fixtures/1034382.hex"));
+    let block = bytes(include_str!("../../../fixtures/1034383.hex"));
+    let child = bytes(include_str!("../../../fixtures/1034384.hex"));
     assert_eq!(display(double(&early)), CORE_BIP34);
     assert_eq!(display(double(&block)), ANCHOR);
     assert_eq!(&block[4..36], double(&prev));
@@ -22,18 +26,9 @@ fn historical_bip34_mismatch_keeps_bip30_active() {
 }
 
 #[test]
-fn activation_coinbase_authenticated_by_merkle_root() {
-    let raw = bytes(include_str!("../fixtures/coinbase.hex"));
+fn activation_coinbase_commits_to_height() {
+    let raw = bytes(include_str!("../../../fixtures/coinbase.hex"));
     let cb = planchet_consensus::TxRef::decode_exact(&raw, DecodeLimits::default()).unwrap();
-    let ids: Vec<_> = include_str!("../fixtures/txids.txt")
-        .lines()
-        .map(|s| display(bytes(s).try_into().unwrap()))
-        .collect();
-    assert_eq!(ids[0], double(&raw));
-    assert_eq!(
-        merkle(ids).unwrap(),
-        bytes(include_str!("../fixtures/1034383.hex"))[36..68]
-    );
     assert!(cb.is_coinbase());
     let script = cb.inputs().next().unwrap().script_sig();
     assert_eq!(script[0], 3);
@@ -41,13 +36,6 @@ fn activation_coinbase_authenticated_by_merkle_root() {
         u32::from_le_bytes([script[1], script[2], script[3], 0]),
         HEIGHT
     );
-}
-
-#[test]
-fn same_root_duplicate_tail_is_rejected() {
-    let (a, b, c) = ([1; 32], [2; 32], [3; 32]);
-    assert!(merkle(vec![a, b, c]).is_ok());
-    assert_eq!(merkle(vec![a, b, c, c]), Err("mutated merkle tree"));
 }
 
 fn block() -> BlockWitness {
@@ -63,7 +51,7 @@ fn empty_or_changed_history_fails() {
     let mut state = State::genesis(GENESIS);
     assert!(
         execute(Witness {
-            chain: Chain::MAINNET,
+            chain: MAINNET,
             before: state.clone(),
             blocks: vec![]
         })
@@ -71,35 +59,35 @@ fn empty_or_changed_history_fails() {
     );
     let mut b = block();
     b.raw[5] ^= 1;
-    assert!(state.advance(Chain::MAINNET, &b).is_err());
+    assert!(state.advance(MAINNET, &b).is_err());
     let mut b = block();
     *b.raw.last_mut().unwrap() ^= 1;
-    assert!(state.advance(Chain::MAINNET, &b).is_err());
+    assert!(state.advance(MAINNET, &b).is_err());
     let mut b = block();
     b.siblings.push([0; 32]);
-    assert!(state.advance(Chain::MAINNET, &b).is_err());
-    state.advance(Chain::MAINNET, &block()).unwrap();
-    assert_eq!(state.tip, DEMO);
+    assert!(state.advance(MAINNET, &b).is_err());
+    state.advance(MAINNET, &block()).unwrap();
+    assert_eq!(state.tip, Profile::Demo.target().1);
     assert_eq!((state.live_utxos, state.num_leaves), (1, 1));
 }
 
 #[test]
 fn joins_require_continuity_and_both_program_bound_children() {
     let mut first = State::genesis(GENESIS);
-    first.advance(Chain::MAINNET, &block()).unwrap();
+    first.advance(MAINNET, &block()).unwrap();
     let mut second = first.clone();
-    let raw = bytes(include_str!("../fixtures/2.hex"));
+    let raw = bytes(include_str!("../../../fixtures/2.hex"));
     second
-        .advance(Chain::MAINNET, &BlockWitness { raw, ..block() })
+        .advance(MAINNET, &BlockWitness { raw, ..block() })
         .unwrap();
     let left = Receipt {
-        chain: Chain::MAINNET,
+        chain: MAINNET,
         before: State::genesis(GENESIS),
         after: first.clone(),
         bip30_safe_until: 1_386_474_927,
     };
     let right = Receipt {
-        chain: Chain::MAINNET,
+        chain: MAINNET,
         before: first,
         after: second,
         bip30_safe_until: 1_386_474_933,
@@ -140,7 +128,7 @@ fn joins_require_continuity_and_both_program_bound_children() {
     let mut wrong = right.clone();
     wrong.before.roots[0] = Some([17; 32]);
     assert!(Receipt::join(&[left.clone(), wrong]).is_err());
-    assert!(combined.require_anchor(Profile::Pair).is_ok());
-    assert!(combined.require_anchor(Profile::Spend).is_err());
+    assert!(require_anchor(&combined, Profile::Pair).is_ok());
+    assert!(require_anchor(&combined, Profile::Spend).is_err());
     assert!(Receipt::join(&[right, left]).is_err());
 }

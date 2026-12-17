@@ -1,4 +1,5 @@
-use doge_utreexo::{protocol::*, *};
+use doge_utreexo_core::{protocol::*, *};
+use doge_utreexo_driver::{Profile, require_anchor};
 use std::{fs, process::Command};
 #[test]
 fn real_spend_is_independent_of_batching() {
@@ -61,7 +62,7 @@ fn real_spend_is_independent_of_batching() {
             });
         }
         let receipt = joined.unwrap();
-        receipt.require_anchor(Profile::Spend).unwrap();
+        require_anchor(&receipt, Profile::Spend).unwrap();
         let a = &receipt.after;
         assert_eq!((a.live_utxos, a.num_leaves, a.roots.len()), (167, 170, 4));
         assert_eq!(

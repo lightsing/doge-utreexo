@@ -1,4 +1,4 @@
-use doge_utreexo::{Hash, hash, protocol::Program};
+use doge_utreexo_core::{Hash, hash, protocol::Program};
 use doge_utreexo_driver::{Engine, Result, run_with_args};
 use openvm_sdk::{
     DeferralInput, F, Sdk, StdIn, VmStarkProof,

@@ -1,12 +1,8 @@
 **
 !Cargo.toml
 !Cargo.lock
-!src/
-!src/**
-!tests/
-!tests/**
-!examples/
-!examples/**
+!crates/
+!crates/**
 !fixtures/
 !fixtures/**
 !backends/
@@ -18,6 +14,7 @@
 !scripts/core_blocks.py
 !scripts/reference.py
 !scripts/test_core_blocks.py
+!scripts/test_reference.py
 !scripts/*.sh
 **/target
 **/.git

@@ -1,5 +1,5 @@
 use bincode::Options;
-use doge_utreexo::{Hash, protocol::Program};
+use doge_utreexo_core::{Hash, protocol::Program};
 use doge_utreexo_driver::{Engine, Result, run};
 use sp1_sdk::{
     SP1Proof, SP1ProvingKey,

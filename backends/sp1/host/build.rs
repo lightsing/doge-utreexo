@@ -1,7 +1,7 @@
 fn main() {
     for path in [
-        "../../../src",
-        "../../../Cargo.toml",
+        "../../../crates/core/src",
+        "../../../crates/core/Cargo.toml",
         "../guest/src",
         "../guest/Cargo.toml",
         "../guest/Cargo.lock",

@@ -1,5 +1,5 @@
 //! Streaming reduction over consecutive batches of complete blocks.
-use doge_utreexo::{Hash, Receipt, State, protocol::*};
+use doge_utreexo_core::{Hash, Receipt, State, protocol::*};
 use serde_json::{Value, json};
 use std::{
     env, fs,
@@ -7,7 +7,9 @@ use std::{
     path::Path,
     time::Instant,
 };
+mod profile;
 mod progress;
+pub use profile::{ANCHOR, GENESIS, HEIGHT, MAINNET, Profile, require_anchor};
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 pub trait Engine {
@@ -121,7 +123,7 @@ fn reduce(
         join,
         |done, node| progress.map_or(Ok(()), |dir| progress::persist(dir, done, node)),
     )?;
-    root.receipt.require_anchor(profile)?;
+    require_anchor(&root.receipt, profile)?;
     Ok(root)
 }
 
@@ -206,7 +208,7 @@ fn verify(
         mut receipt,
         mut proof,
     } = load(engine, dir)?;
-    receipt.require_anchor(profile)?;
+    require_anchor(&receipt, profile)?;
     let program = engine.program();
     let seal = receipt.seal(program);
     let statement = receipt.statement();
@@ -249,7 +251,7 @@ fn verify(
         } else {
             Profile::Mainnet
         };
-        if receipt.require_anchor(other).is_ok() {
+        if require_anchor(&receipt, other).is_ok() {
             return Err("accepted wrong checkpoint".into());
         }
         if let Some(root) = receipt.after.roots.first_mut() {
@@ -316,3 +318,6 @@ pub fn run_with_args<E: Engine>(
     }
     verify(&engine, profile, dir, json, cmd == "check")
 }
+
+#[cfg(test)]
+mod tests;
