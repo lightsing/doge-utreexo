@@ -57,7 +57,7 @@ fn real_spend_is_independent_of_batching() {
             }
             joined = Some(match joined {
                 None => receipt,
-                Some(prev) => Receipt::join(&prev, &receipt).unwrap(),
+                Some(prev) => Receipt::join(&[prev, receipt]).unwrap(),
             });
         }
         let receipt = joined.unwrap();

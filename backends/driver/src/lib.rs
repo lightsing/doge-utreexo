@@ -1,4 +1,4 @@
-//! Streaming binary reduction over consecutive batches of complete blocks.
+//! Streaming reduction over consecutive batches of complete blocks.
 use doge_utreexo::{Hash, Receipt, State, protocol::*};
 use serde_json::{Value, json};
 use std::{
@@ -50,15 +50,14 @@ fn prove(
     Ok(proof)
 }
 
-fn join(engine: &mut impl Engine, left: Node, right: Node) -> Result<Node> {
-    let receipt = Receipt::join(&left.receipt, &right.receipt)?;
+fn join(engine: &mut impl Engine, nodes: Vec<Node>) -> Result<Node> {
+    let (receipts, proofs): (Vec<_>, Vec<_>) = nodes
+        .into_iter()
+        .map(|node| (node.receipt, node.proof))
+        .unzip();
+    let receipt = Receipt::join(&receipts)?;
     let seal = receipt.seal(engine.program());
-    let proof = prove(
-        engine,
-        Job::Join(Box::new([left.receipt, right.receipt])),
-        seal,
-        vec![left.proof, right.proof],
-    )?;
+    let proof = prove(engine, Job::Join(receipts), seal, proofs)?;
     Ok(Node { receipt, proof })
 }
 
@@ -103,6 +102,7 @@ fn reduce(
         engine,
         count,
         pending,
+        prefix,
         |engine, i| {
             let receipt = input_receipt(dir, i)?;
             if receipt.before != state {
@@ -114,26 +114,22 @@ fn reduce(
             let proof = prove(engine, Job::Blocks(witness), seal, Vec::new())?;
             Ok(Node { receipt, proof })
         },
-        |engine, left, right| join(engine, left, right),
+        join,
         |done, node| progress.map_or(Ok(()), |dir| progress::persist(dir, done, node)),
     )?;
-    let root = if let Some(prior) = prefix {
-        join(engine, prior, root)?
-    } else {
-        root
-    };
     root.receipt.require_anchor(profile)?;
     Ok(root)
 }
 
-// One subtree per set bit in the prefix length. Process the last, smallest
-// subtrees together first so an incomplete tree has depth ceil(log2(n)).
+// Keep binary carries for checkpointing. Join the optional prior proof and
+// all remaining subtrees in chronological order once the stream ends.
 fn ordered_tree<C, T>(
     context: &mut C,
     count: u32,
     mut pending: Vec<Option<T>>,
+    prefix: Option<T>,
     mut leaf: impl FnMut(&mut C, u32) -> Result<T>,
-    mut merge: impl FnMut(&mut C, T, T) -> Result<T>,
+    mut merge: impl FnMut(&mut C, Vec<T>) -> Result<T>,
     mut persist: impl FnMut(u32, &T) -> Result<()>,
 ) -> Result<T> {
     let start = pending
@@ -144,7 +140,10 @@ fn ordered_tree<C, T>(
         let mut carry = leaf(context, i)?;
         let level = i.trailing_ones() as usize;
         for slot in &mut pending[..level] {
-            carry = merge(context, slot.take().expect("occupied carry bit"), carry)?;
+            carry = merge(
+                context,
+                vec![slot.take().expect("occupied carry bit"), carry],
+            )?;
         }
         if level == pending.len() {
             pending.push(None)
@@ -152,12 +151,14 @@ fn ordered_tree<C, T>(
         persist(i + 1, &carry)?;
         pending[level] = Some(carry);
     }
-    let mut remaining = pending.into_iter().flatten();
-    let mut tail = remaining.next().ok_or("no proofs")?;
-    for earlier in remaining {
-        tail = merge(context, earlier, tail)?;
+    let mut remaining: Vec<_> = prefix
+        .into_iter()
+        .chain(pending.into_iter().rev().flatten())
+        .collect();
+    if remaining.len() < 2 {
+        return remaining.pop().ok_or_else(|| "no proofs".into());
     }
-    Ok(tail)
+    merge(context, remaining)
 }
 
 fn bounded(path: &Path, limit: u64) -> Result<Vec<u8>> {

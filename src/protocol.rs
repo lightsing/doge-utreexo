@@ -78,7 +78,7 @@ pub enum Program {
 #[derive(Serialize, Deserialize)]
 pub enum Job {
     Blocks(Box<Witness>),
-    Join(Box<[Receipt; 2]>),
+    Join(Vec<Receipt>),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -130,18 +130,27 @@ impl Receipt {
         }
         Ok(())
     }
-    pub fn join(left: &Self, right: &Self) -> Result<Self> {
-        left.check_range()?;
-
-        if left.after != right.before {
-            return Err("disconnected endpoints");
+    pub fn join(children: &[Self]) -> Result<Self> {
+        if children.len() < 2 {
+            return Err("join requires at least two children");
         }
-        right.after.check()?;
-        right.check_interval()?;
+        let first = &children[0];
+        first.check_range()?;
+        let mut after = &first.after;
+        let mut bip30_safe_until = first.bip30_safe_until;
+        for child in &children[1..] {
+            if after != &child.before {
+                return Err("disconnected endpoints");
+            }
+            child.after.check()?;
+            child.check_interval()?;
+            after = &child.after;
+            bip30_safe_until = bip30_safe_until.min(child.bip30_safe_until);
+        }
         let parent = Self {
-            before: left.before.clone(),
-            after: right.after.clone(),
-            bip30_safe_until: left.bip30_safe_until.min(right.bip30_safe_until),
+            before: first.before.clone(),
+            after: after.clone(),
+            bip30_safe_until,
         };
         parent.check_interval()?;
         Ok(parent)
@@ -163,8 +172,8 @@ impl Request {
         let receipt = match self.job {
             Job::Blocks(w) => execute(*w)?,
             Job::Join(children) => {
-                let parent = Receipt::join(&children[0], &children[1])?;
-                for child in children.iter() {
+                let parent = Receipt::join(&children)?;
+                for child in &children {
                     verify(self.program, child.seal(self.program))?;
                 }
                 parent

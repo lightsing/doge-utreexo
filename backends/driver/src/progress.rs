@@ -152,12 +152,14 @@ mod tests {
                 &mut (),
                 done,
                 restored,
+                None,
                 |_, j| {
                     assert!(resumed_at.replace(j).is_none());
                     Ok(node(j, j + 1))
                 },
-                |_, left, right| {
-                    let joined = Receipt::join(&left.receipt, &right.receipt)?;
+                |_, nodes| {
+                    let receipts: Vec<_> = nodes.into_iter().map(|n| n.receipt).collect();
+                    let joined = Receipt::join(&receipts)?;
                     Ok(node(joined.before.height, joined.after.height))
                 },
                 |n, item| persist(&dir, n, item),

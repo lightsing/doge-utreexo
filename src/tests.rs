@@ -102,9 +102,9 @@ fn joins_require_continuity_and_both_program_bound_children() {
     let p = Program::Sp1([42; 8]);
     let job = || Request {
         program: p,
-        job: Job::Join(Box::new([left.clone(), right.clone()])),
+        job: Job::Join(vec![left.clone(), right.clone()]),
     };
-    let combined = Receipt::join(&left, &right).unwrap();
+    let combined = Receipt::join(&[left.clone(), right.clone()]).unwrap();
     let mut checked = vec![];
     assert_eq!(
         job()
@@ -134,8 +134,8 @@ fn joins_require_continuity_and_both_program_bound_children() {
     );
     let mut wrong = right.clone();
     wrong.before.roots[0] = Some([17; 32]);
-    assert!(Receipt::join(&left, &wrong).is_err());
+    assert!(Receipt::join(&[left.clone(), wrong]).is_err());
     assert!(combined.require_anchor(Profile::Pair).is_ok());
     assert!(combined.require_anchor(Profile::Spend).is_err());
-    assert!(Receipt::join(&right, &left).is_err());
+    assert!(Receipt::join(&[right, left]).is_err());
 }
