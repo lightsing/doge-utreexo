@@ -3,24 +3,19 @@ const STATEMENT_HASH = "6268161f218fd15479414af407153d29158a41ea3beaec026d9f1044
 const I18N = {
   en: {
     "nav.why": "Much Why",
-    "nav.arch": "Very Arch",
+    "nav.arch": "How It Works",
     "nav.bench": "Wow Bench",
     "nav.trust": "Trust Model",
     "nav.start": "Quick Start",
 
-    "hero.badge": "OPENVM 2.1.0 · UTREEXO · FROZEN CIRCUIT",
-    "hero.title": "Verify Dogecoin's UTXO set <span class=\"hl-tape\">in 17 ms.</span>",
-    "hero.manifesto": "No PoW re-check. No 100 GB download. Just Math & Doge.",
-    "hero.sub": "Skip downloading and replaying millions of historical blocks from genesis. Given a block hash you trust, verify a compact recursive Utreexo zero-knowledge proof and obtain the exact live UTXO accumulator root on a regular CPU.",
-    "hero.ctaStart": "Get Started",
-    "hero.ctaArch": "How It Works",
-    "hero.ctaGithub": "GitHub ↗",
+    "hero.lead": "Millions of blocks. <mark>One proof.</mark>",
+    "hero.sub": "Verify a Dogecoin UTXO commitment against a block height and hash you trust. A CPU can check the proof in milliseconds without replaying the chain.",
+    "hero.ctaStart": "Quick start →",
+    "hero.ctaArch": "How it works ↓",
     "hero.m1": "Constant proof size",
     "hero.m2": "CPU verify time",
     "hero.m3": "Offline VK (OpenVM)",
     "hero.receiptSpec": "170 appends · 3 spends · 167 live UTXOs · 4 forest roots",
-    "hero.joinTitle": "N-Way Recursive Join",
-    "hero.joinSub": "Chronological merge · extend",
 
     "why.title": "Skip years of historical chain replay.",
     "why.sub": "Stateless nodes and light clients need an authenticated snapshot of the UTXO set without trusting a centralized database or spending days syncing from block 0.",
@@ -42,7 +37,17 @@ const I18N = {
     "why.n3": "94 KB offline VK",
     "why.n4": "Incremental extend",
 
-    "arch.title": "Engineered for high throughput and a frozen circuit.",
+    "arch.title": "How do blocks become <mark>one proof?</mark>",
+    "arch.detail": "Explore the implementation and code",
+    "prove.title": "① Prove in batches",
+    "prove.desc": "A zkVM replays each batch of blocks. Utreexo tracks which outputs are created and spent.",
+    "prove.note": "Three batches of 100 blocks produce three independent proofs.",
+    "join.title": "② Join the proofs",
+    "join.desc": "Check that each batch starts where the last one ended, then combine their proofs in order.",
+    "join.note": "One proof now covers all 300 blocks. The verifier checks it against a trusted checkpoint at height 299.",
+    "extend.title": "③ Extend the proof",
+    "extend.desc": "Prove only the new blocks and join that proof to the existing one.",
+    "extend.note": "Add ten more blocks without proving the first 300 again.",
     "arch.sub": "The same frozen guest binary works across Dogecoin mainnet, testnet, regtest, or any custom chain. Click any stage below to inspect the wire layout and Rust code.",
     "arch.t0": "AuxPoW-Free Witnesses",
     "arch.s0": "Strip envelopes & batch",
@@ -105,24 +110,19 @@ const I18N = {
   },
   zh: {
     "nav.why": "为什么需要",
-    "nav.arch": "系统架构",
+    "nav.arch": "工作原理",
     "nav.bench": "性能基准",
     "nav.trust": "信任边界",
     "nav.start": "快速上手",
 
-    "hero.badge": "OPENVM 2.1.0 · UTREEXO · 跨链通用冻结电路",
-    "hero.title": "<span class=\"hl-tape\">17 ms 毫秒级</span> 验证 Dogecoin 全量 UTXO 状态。",
-    "hero.manifesto": "不重算 PoW。不下载 100 GB 历史区块。纯数学 + 柴犬。",
-    "hero.sub": "无需从创世块下载和重放数百万个历史区块。只要提供你信任的区块哈希，即可在普通 CPU 上通过紧凑的递归 Utreexo 零知识证明，瞬间确认该高度的精确 UTXO 累加器根。",
-    "hero.ctaStart": "快速上手",
-    "hero.ctaArch": "查看架构",
-    "hero.ctaGithub": "访问 GitHub ↗",
+    "hero.lead": "数百万个区块，<mark>一份证明。</mark>",
+    "hero.sub": "用你信任的区块高度和哈希，验证 Dogecoin 的 UTXO 集合摘要。普通 CPU 几十毫秒就能验完，无需逐块重放。",
+    "hero.ctaStart": "快速上手 →",
+    "hero.ctaArch": "看工作原理 ↓",
     "hero.m1": "恒定证明体积",
     "hero.m2": "CPU 验证耗时",
     "hero.m3": "离线验证密钥 (OpenVM)",
     "hero.receiptSpec": "170 次追加 · 3 笔花费 · 167 活跃 UTXO · 4 个森林根",
-    "hero.joinTitle": "N 路递归合并（Join）",
-    "hero.joinSub": "按区块顺序合并 · extend 增量续接",
 
     "why.title": "告别漫长的历史区块重放。",
     "why.sub": "无状态节点与轻客户端需要可信的 UTXO 状态快照，但既不想信任中心化数据库，也不想花费数小时甚至数天从创世块重头同步。",
@@ -144,7 +144,17 @@ const I18N = {
     "why.n3": "94 KB 离线验证密钥",
     "why.n4": "支持 extend 增量续接",
 
-    "arch.title": "为高吞吐量与冻结电路而生。",
+    "arch.title": "这么多区块，怎么合成<mark>一份证明？</mark>",
+    "arch.detail": "查看实现细节和代码",
+    "prove.title": "① 分批证明 · Prove",
+    "prove.desc": "zkVM 逐批重放区块，用 Utreexo 记录哪些输出被创建、哪些被花掉。",
+    "prove.note": "把 300 个区块分成三批，每批 100 个区块，分别生成一份证明。",
+    "join.title": "② 递归合并 · N-way Join",
+    "join.desc": "检查相邻批次的状态是否衔接，再按顺序把多份证明合成一份。",
+    "join.note": "合并后，一份证明就覆盖了全部 300 个区块。验证者用自己信任的高度 299 的区块哈希核对这份证明。",
+    "extend.title": "③ 增量更新 · Extend",
+    "extend.desc": "只为新增区块生成证明，再把它和已有证明合并。",
+    "extend.note": "新增 10 个区块后，前 300 个区块的证明仍可复用。",
     "arch.sub": "同一份冻结后的 guest 二进制可用于 Dogecoin 主网、测试网、regtest 或任意自定义链。点击下方各阶段查看线格式与核心 Rust 实现。",
     "arch.t0": "剥离 AuxPoW 的 Witness",
     "arch.s0": "剔除合并挖矿外壳并分批",
@@ -645,6 +655,14 @@ function initTheme() {
 function main() {
   initTheme();
 
+  const art = document.querySelector(".hero-art");
+  art.addEventListener("pointerdown", (event) => {
+    if (event.pointerType === "mouse") return;
+    art.setPointerCapture(event.pointerId);
+    art.classList.add("pressed");
+  });
+  art.addEventListener("lostpointercapture", () => art.classList.remove("pressed"));
+
   document.getElementById("lang-en").addEventListener("click", () => applyLang("en", { persist: true }));
   document.getElementById("lang-zh").addEventListener("click", () => applyLang("zh", { persist: true }));
 
@@ -655,6 +673,17 @@ function main() {
       setTimeout(() => {
         tag.textContent = t("btn.copy");
       }, 1300);
+    });
+  });
+
+  const steps = document.querySelectorAll("[data-proof]");
+  steps.forEach((step) => {
+    step.addEventListener("click", () => {
+      steps.forEach((item) => {
+        item.setAttribute("aria-pressed", String(item === step));
+        document.getElementById(item.dataset.proof).hidden = item !== step;
+      });
+      document.getElementById("proof-file").textContent = step.dataset.proof + ".svg";
     });
   });
 

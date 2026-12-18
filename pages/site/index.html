@@ -6,6 +6,7 @@
   <title>doge-utreexo — Zero-Knowledge UTXO State Proofs for Dogecoin</title>
   <meta name="description" content="Skip downloading and replaying millions of Dogecoin blocks. Verify the exact live UTXO set in 17 ms with a 273 KB recursive Utreexo zero-knowledge proof.">
   <link rel="icon" type="image/jpeg" href="assets/img/doge-avatar.jpg">
+  <link rel="preload" href="assets/fonts/archivo-black.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
@@ -25,7 +26,7 @@
 
       <nav class="nav" aria-label="Primary">
         <a href="#why" data-i18n="nav.why">Much Why</a>
-        <a href="#architecture" data-i18n="nav.arch">Very Arch</a>
+        <a href="#architecture" data-i18n="nav.arch">How It Works</a>
         <a href="#benchmarks" data-i18n="nav.bench">Wow Bench</a>
         <a href="#trust" data-i18n="nav.trust">Trust Model</a>
         <a href="#quickstart" data-i18n="nav.start">Quick Start</a>
@@ -52,82 +53,51 @@
     <section class="hero">
       <div class="container hero-grid">
         <div class="hero-copy">
-          <div class="eyebrow-row">
-            <span class="sticker-pill pill-gold">
-              <span class="live-dot" aria-hidden="true"></span>
-              <span data-i18n="hero.badge">OPENVM 2.1.0 · UTREEXO · FROZEN CIRCUIT</span>
-            </span>
-          </div>
-
-          <h1 data-i18n="hero.title">
-            Verify Dogecoin's UTXO set <span class="hl-tape">in 17 ms.</span>
-          </h1>
-
-          <div class="meme-manifesto" data-i18n="hero.manifesto">
-            No PoW re-check. No 100 GB download. Just Math &amp; Doge.
-          </div>
-
-          <p class="hero-sub" data-i18n="hero.sub">
-            Skip downloading and replaying millions of historical blocks from genesis. Given a block hash you trust, verify a compact recursive Utreexo zero-knowledge proof and obtain the exact live UTXO accumulator root on a regular CPU.
-          </p>
-
+          <span class="sticker-pill hero-badge">✦ DOGECOIN × zkVM</span>
+          <h1>doge-<span>utreexo</span></h1>
+          <p class="hero-lead" data-i18n="hero.lead">Millions of blocks. <mark>One proof.</mark></p>
+          <p class="hero-sub" data-i18n="hero.sub">Verify a Dogecoin UTXO commitment against a block height and hash you trust. A CPU can check the proof in milliseconds without replaying the chain.</p>
           <div class="hero-cta">
-            <a class="btn btn-gold btn-lg" href="#quickstart" data-i18n="hero.ctaStart">Get Started</a>
-            <a class="btn btn-ink btn-lg" href="#architecture" data-i18n="hero.ctaArch">How It Works</a>
-            <a class="btn btn-paper btn-lg" href="https://github.com/lightsing/doge-utreexo" target="_blank" rel="noopener" data-i18n="hero.ctaGithub">GitHub ↗</a>
-          </div>
-
-          <div class="hero-metrics">
-            <div class="metric-tile tile-gold">
-              <div class="metric-val">273–321 KB</div>
-              <div class="metric-label" data-i18n="hero.m1">Constant proof size</div>
-            </div>
-            <div class="metric-tile tile-mint">
-              <div class="metric-val">17–76 ms</div>
-              <div class="metric-label" data-i18n="hero.m2">CPU verify time</div>
-            </div>
-            <div class="metric-tile tile-sky">
-              <div class="metric-val">94 KB</div>
-              <div class="metric-label" data-i18n="hero.m3">Offline VK (OpenVM)</div>
-            </div>
+            <a class="btn btn-gold btn-lg" href="#architecture" data-i18n="hero.ctaArch">How it works ↓</a>
+            <a class="btn btn-paper btn-lg" href="#quickstart" data-i18n="hero.ctaStart">Quick start →</a>
           </div>
         </div>
 
-        <!-- Retro PostHog-Style Proof Inspector Window -->
-        <aside class="hero-window-wrap" aria-label="Engineer Doge Mascot Card">
-          <div class="floating-stamp stamp-top" aria-hidden="true">MUCH ZK!</div>
-          <div class="floating-stamp stamp-side" aria-hidden="true">273 KB ✓</div>
+        <div class="hero-art" aria-hidden="true">
+          <img src="assets/img/doge-proof.webp" width="1254" height="1254" fetchpriority="high" draggable="false" alt="">
+          <span class="wow">WOW!</span>
+          <span class="spark spark-left">✦</span>
+          <span class="spark spark-top">✦</span>
+          <span class="spark spark-bottom">✦</span>
+        </div>
 
-          <div class="brutal-window">
-            <div class="win-bar win-bar-gold">
-              <div class="win-dots" aria-hidden="true">
-                <span class="wd wd-red"></span>
-                <span class="wd wd-yellow"></span>
-                <span class="wd wd-green"></span>
-              </div>
-              <div class="win-title">DOGE_UTREEXO.EXE — dogecoin/utreexo/v1</div>
-              <div class="win-meta">v1</div>
-            </div>
-
-            <div class="win-art">
-              <img src="assets/img/doge-engineer-hero.jpg" alt="Engineer Doge in retro sunglasses beside a vintage CRT monitor holding a glowing emerald Merkle tree orb" width="520" height="520">
-            </div>
-
-            <div class="win-footer">
-              <div class="stmt-row">
-                <span class="stmt-label">mainnet 0..=168 · statement</span>
-                <button type="button" class="stmt-copy" id="copy-stmt-btn" title="Copy full 64-hex statement hash">
-                  <code>6268161f218f…69ed70b3</code>
-                  <span class="stmt-copy-tag" id="copy-stmt-tag" data-i18n="btn.copy">Copy</span>
-                </button>
-              </div>
-              <div class="hero-receipt-meta">
-                <span class="receipt-ok">● VERIFIED</span>
-                <span class="mono" data-i18n="hero.receiptSpec">170 appends · 3 spends · 167 live UTXOs · 4 forest roots</span>
-              </div>
-            </div>
+        <div class="hero-metrics">
+          <div class="metric-tile tile-gold">
+            <div class="metric-val">273–321 KB</div>
+            <div class="metric-label" data-i18n="hero.m1">Constant proof size</div>
           </div>
-        </aside>
+          <div class="metric-tile tile-mint">
+            <div class="metric-val">17–76 ms</div>
+            <div class="metric-label" data-i18n="hero.m2">CPU verify time</div>
+          </div>
+          <div class="metric-tile tile-sky">
+            <div class="metric-val">94 KB</div>
+            <div class="metric-label" data-i18n="hero.m3">Offline VK (OpenVM)</div>
+          </div>
+        </div>
+        <div class="brutal-window hero-receipt">
+          <div class="stmt-row">
+            <span class="stmt-label">mainnet 0..=168 · statement</span>
+            <button type="button" class="stmt-copy" id="copy-stmt-btn" title="Copy full 64-hex statement hash">
+              <code>6268161f218f…69ed70b3</code>
+              <span class="stmt-copy-tag" id="copy-stmt-tag" data-i18n="btn.copy">Copy</span>
+            </button>
+          </div>
+          <div class="hero-receipt-meta">
+            <span class="receipt-ok">● VERIFIED</span>
+            <span class="mono" data-i18n="hero.receiptSpec">170 appends · 3 spends · 167 live UTXOs · 4 forest roots</span>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -247,41 +217,104 @@
       </div>
     </section>
 
-    <!-- 02 Very Arch: Architecture Pipeline & Stage Inspector -->
+    <!-- 02 How It Works: Proof walkthrough and stage inspector -->
     <section class="section section-cream" id="architecture">
       <div class="container">
         <div class="section-head">
-          <span class="section-tag tag-sky">02 / VERY ARCHITECTURE</span>
-          <h2 data-i18n="arch.title">Engineered for high throughput and a frozen circuit.</h2>
+          <span class="section-tag tag-sky">02 / HOW IT WORKS</span>
+          <h2 data-i18n="arch.title">How do blocks become <mark>one proof?</mark></h2>
+        </div>
+
+        <div class="proof-lab">
+          <div class="proof-steps">
+            <button type="button" aria-controls="prove" data-proof="prove" aria-pressed="false">
+              <strong data-i18n="prove.title">① Prove in batches</strong>
+              <span data-i18n="prove.desc">A zkVM replays each batch of blocks. Utreexo tracks which outputs are created and spent.</span>
+            </button>
+            <button type="button" aria-controls="join" data-proof="join" aria-pressed="true">
+              <strong data-i18n="join.title">② Join the proofs</strong>
+              <span data-i18n="join.desc">Check that each batch starts where the last one ended, then combine their proofs in order.</span>
+            </button>
+            <button type="button" aria-controls="extend" data-proof="extend" aria-pressed="false">
+              <strong data-i18n="extend.title">③ Extend the proof</strong>
+              <span data-i18n="extend.desc">Prove only the new blocks and join that proof to the existing one.</span>
+            </button>
+          </div>
+          <div class="brutal-window proof-window" aria-live="polite">
+            <div class="win-bar">
+              <div class="win-dots" aria-hidden="true">
+                <span class="wd wd-red"></span><span class="wd wd-yellow"></span><span class="wd wd-green"></span>
+              </div>
+              <span class="win-title" id="proof-file">join.svg</span>
+            </div>
+            <svg width="0" height="0" aria-hidden="true">
+              <defs>
+                <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+                  <path d="M0 0L10 5 0 10Z"/>
+                </marker>
+                <rect id="proof-node" x="-74" y="-24" width="148" height="48" rx="8" stroke="#141414" stroke-width="3"/>
+              </defs>
+            </svg>
+            <figure id="prove" hidden>
+              <svg viewBox="0 0 540 210" aria-hidden="true">
+                <g fill="var(--pink)">
+                  <use href="#proof-node" x="90" y="44"/>
+                  <use href="#proof-node" x="270" y="44"/>
+                  <use href="#proof-node" x="450" y="44"/>
+                  <text x="90" y="44">0–99</text>
+                  <text x="270" y="44">100–199</text>
+                  <text x="450" y="44">200–299</text>
+                </g>
+                <path d="M90 68v64" marker-end="url(#arrow)"/>
+                <path d="M270 68v64" marker-end="url(#arrow)"/>
+                <path d="M450 68v64" marker-end="url(#arrow)"/>
+                <g fill="var(--gold)">
+                  <use href="#proof-node" x="90" y="162"/>
+                  <use href="#proof-node" x="270" y="162"/>
+                  <use href="#proof-node" x="450" y="162"/>
+                  <text x="90" y="162">Proof A</text>
+                  <text x="270" y="162">Proof B</text>
+                  <text x="450" y="162">Proof C</text>
+                </g>
+              </svg>
+              <figcaption data-i18n="prove.note">Three batches of 100 blocks produce three independent proofs.</figcaption>
+            </figure>
+            <figure id="join">
+              <svg viewBox="0 0 540 210" aria-hidden="true">
+                <g fill="var(--pink)">
+                  <use href="#proof-node" x="90" y="44"/>
+                  <use href="#proof-node" x="270" y="44"/>
+                  <use href="#proof-node" x="450" y="44"/>
+                  <text x="90" y="44">0–99</text>
+                  <text x="270" y="44">100–199</text>
+                  <text x="450" y="44">200–299</text>
+                </g>
+                <path d="M90 68v32h360V68 M270 68v64" marker-end="url(#arrow)"/>
+                <use href="#proof-node" x="270" y="162" fill="var(--green)"/>
+                <text x="270" y="162">0–299</text>
+              </svg>
+              <figcaption data-i18n="join.note">One proof now covers all 300 blocks. The verifier checks it against a trusted checkpoint at height 299.</figcaption>
+            </figure>
+            <figure id="extend" hidden>
+              <svg viewBox="0 0 540 210" aria-hidden="true">
+                <use href="#proof-node" x="150" y="44" fill="var(--pink)"/>
+                <use href="#proof-node" x="390" y="44" fill="var(--green)"/>
+                <text x="150" y="44">0–299</text>
+                <text x="390" y="44">300–309</text>
+                <path d="M150 68v32h240V68 M270 100v32" marker-end="url(#arrow)"/>
+                <use href="#proof-node" x="270" y="162" fill="var(--green)"/>
+                <text x="270" y="162">0–309</text>
+              </svg>
+              <figcaption data-i18n="extend.note">Add ten more blocks without proving the first 300 again.</figcaption>
+            </figure>
+          </div>
+        </div>
+
+        <div class="arch-intro">
+          <h3 data-i18n="arch.detail">Explore the implementation and code</h3>
           <p data-i18n="arch.sub">
             The same frozen guest binary works across Dogecoin mainnet, testnet, regtest, or any custom chain. Click any stage below to inspect the wire layout and Rust code.
           </p>
-        </div>
-
-        <div class="pipeline-strip" aria-label="Recursive Proof Pipeline">
-          <div class="pipe-node">
-            <div class="pipe-k">01 · WITNESS</div>
-            <div class="pipe-v">Batches 0..N</div>
-            <div class="pipe-s">AuxPoW stripped</div>
-          </div>
-          <div class="pipe-arrow" aria-hidden="true">➜</div>
-          <div class="pipe-node pipe-sky">
-            <div class="pipe-k">02 · PARALLEL zkVM</div>
-            <div class="pipe-v">OpenVM 2.1.0</div>
-            <div class="pipe-s">Zero-copy · SHA-2</div>
-          </div>
-          <div class="pipe-arrow" aria-hidden="true">➜</div>
-          <div class="pipe-node pipe-gold">
-            <div class="pipe-k">03 · RECURSION</div>
-            <div class="pipe-v" data-i18n="hero.joinTitle">N-Way Recursive Join</div>
-            <div class="pipe-s" data-i18n="hero.joinSub">Chronological merge · extend</div>
-          </div>
-          <div class="pipe-arrow" aria-hidden="true">➜</div>
-          <div class="pipe-node pipe-mint">
-            <div class="pipe-k">04 · OUTPUT</div>
-            <div class="pipe-v">final.proof + JSON</div>
-            <div class="pipe-s">273 KB · 17 ms verify</div>
-          </div>
         </div>
 
         <div class="arch-tabs" role="tablist" aria-label="Architecture Stages">
