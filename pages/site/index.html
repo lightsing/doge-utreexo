@@ -25,6 +25,7 @@
       </a>
 
       <nav class="nav" aria-label="Primary">
+        <a href="#proofs" data-i18n="explore.nav">Proofs</a>
         <a href="#why" data-i18n="nav.why">Much Why</a>
         <a href="#architecture" data-i18n="nav.arch">How It Works</a>
         <a href="#benchmarks" data-i18n="nav.bench">Wow Bench</a>
@@ -59,7 +60,7 @@
           <p class="hero-sub" data-i18n="hero.sub">Verify a Dogecoin UTXO commitment against a block height and hash you trust. A CPU can check the proof in milliseconds without replaying the chain.</p>
           <div class="hero-cta">
             <a class="btn btn-gold btn-lg" href="#architecture" data-i18n="hero.ctaArch">How it works ↓</a>
-            <a class="btn btn-paper btn-lg" href="#quickstart" data-i18n="hero.ctaStart">Quick start →</a>
+            <a class="btn btn-paper btn-lg" href="#proofs" data-i18n="explore.cta">Verify proof →</a>
           </div>
         </div>
 
@@ -128,6 +129,63 @@
         </div>
       </div>
     </div>
+
+    <section class="section section-cream" id="proofs" aria-labelledby="explorer-heading">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-tag tag-mint">00 / PROOF EXPLORER</span>
+          <h2 id="explorer-heading" data-i18n="explore.title">Verify a Dogecoin checkpoint.</h2>
+          <p data-i18n="explore.intro">Pick an archived height. Your browser checks the proofs from genesis against guest v1 and a pinned mainnet block hash.</p>
+        </div>
+        <div class="brutal-window explorer">
+          <div class="win-bar win-bar-gold">
+            <div class="win-dots" aria-hidden="true">
+              <span class="wd wd-red"></span><span class="wd wd-yellow"></span><span class="wd wd-green"></span>
+            </div>
+            <span class="win-title">MAINNET / OPENVM · GUEST V1</span>
+            <a class="win-meta" href="https://github.com/lightsing/doge-utreexo-proofs/tree/guest-v1/mainnet" target="_blank" rel="noopener" data-i18n="explore.archive">Archive ↗</a>
+          </div>
+          <div class="explorer-grid">
+            <form id="lookup" novalidate>
+              <div class="lookup-line">
+                <label for="height" data-i18n="explore.height">Block height</label>
+                <button type="button" class="lookup-latest" id="latest"></button>
+              </div>
+              <div class="height-picker">
+                <button type="button" id="prev-height">−</button>
+                <input type="text" inputmode="numeric" autocomplete="off" id="height" maxlength="10" placeholder="1024" aria-describedby="lookup-hint">
+                <button type="button" id="next-height">+</button>
+              </div>
+              <p id="lookup-hint" data-i18n="explore.hint">Checkpoints are published every 1,024 blocks and at BIP34.</p>
+              <label for="trusted-hash" data-i18n="explore.hash">Your block hash (optional)</label>
+              <input type="text" id="trusted-hash" placeholder="64 hex" autocomplete="off" spellcheck="false" maxlength="128">
+              <button type="submit" class="btn btn-gold btn-lg" id="run-check"></button>
+            </form>
+            <div class="lookup-result">
+              <div class="lookup-line">
+                <strong class="mono" id="coverage"></strong>
+                <span class="lookup-badge" id="check-badge"></span>
+              </div>
+              <p id="check-message" role="status" aria-live="polite"></p>
+              <button type="button" class="btn btn-paper btn-sm" id="nearest" hidden></button>
+              <div id="verified-data" hidden>
+                <div class="lookup-line">
+                  <span data-i18n="explore.tip">Block hash</span>
+                  <button type="button" class="lookup-latest" id="copy-tip"></button>
+                </div>
+                <code id="verified-tip"></code>
+                <div class="lookup-stats">
+                  <div><strong id="utxo-count"></strong><span data-i18n="explore.utxos">Live UTXOs</span></div>
+                  <div><strong id="root-count"></strong><span data-i18n="explore.roots">Forest roots</span></div>
+                  <div><strong id="check-time"></strong><span data-i18n="explore.time">Verify time</span></div>
+                </div>
+              </div>
+              <ol id="proof-parts"></ol>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
 
     <!-- 01 Much Why: Comic Comparison -->
     <section class="section section-paper" id="why">

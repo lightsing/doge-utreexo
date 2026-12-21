@@ -1,0 +1,29 @@
+[package]
+name = "doge-web-verifier"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+doge-utreexo-core = { path = "../../crates/core" }
+doge-utreexo-driver = { path = "../../crates/driver" }
+bitcode = { version = "0.6", features = ["serde"] }
+openvm-verify-stark-host = { git = "https://github.com/openvm-org/openvm.git", tag = "v2.1.0" }
+openvm-circuit = { git = "https://github.com/openvm-org/openvm.git", tag = "v2.1.0", default-features = false, features = ["basic-memory"] }
+p3-field = "=0.4.3"
+hex-literal = "0.4"
+
+[profile.release]
+lto = "thin"
+strip = true
+panic = "abort"
+
+# OpenVM's metered executor imports RVec. A browser verifier never loads
+# native dynamic libraries or exchanges Rust vectors across a plugin ABI.
+[patch.crates-io]
+abi_stable = { path = "wasm-vec" }

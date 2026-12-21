@@ -1754,3 +1754,153 @@ p code, li code, td code {
   .header-actions .btn { padding-inline: 6px; }
   .metric-val { font-size: 11px; }
 }
+
+/* Mainnet proof explorer */
+.explorer [hidden] { display: none; }
+.explorer-grid {
+  display: grid;
+  grid-template-columns: 40% minmax(0, 1fr);
+}
+#lookup, .lookup-result {
+  min-width: 0;
+  padding: clamp(18px, 3vw, 34px);
+}
+#lookup {
+  background: var(--bg-paper);
+  border-right: var(--border-w) solid var(--ink);
+}
+.explorer label, .lookup-line {
+  font-size: 14px;
+  font-weight: 800;
+}
+.lookup-line, #proof-parts li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.explorer button:disabled { opacity: .6; cursor: default; transform: none; }
+.lookup-latest, #proof-parts a, .explorer .win-meta {
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.lookup-latest {
+  border: none;
+  background: none;
+  color: var(--ink);
+  padding: 2px 0;
+  font: 700 13px var(--font-mono);
+}
+.lookup-latest:hover, #proof-parts a:hover { color: var(--mint-ink); }
+.height-picker, #trusted-hash {
+  margin-top: 8px;
+  width: 100%;
+  border: var(--border-w) solid var(--ink);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+}
+.height-picker {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr) 46px;
+}
+.height-picker button {
+  font: 700 22px var(--font-mono);
+  background: var(--surface-tint);
+  color: var(--ink);
+  border: 0;
+  border-radius: 6px 0 0 6px;
+  border-right: var(--border-w) solid var(--ink);
+  cursor: pointer;
+}
+.height-picker button:last-child {
+  border-radius: 0 6px 6px 0;
+  border-right: 0;
+  border-left: var(--border-w) solid var(--ink);
+}
+.height-picker button:enabled:hover { background: var(--gold); color: #141414; }
+#height {
+  width: 100%;
+  padding: 10px 0;
+  text-align: center;
+  border: none;
+  color: inherit;
+  background: transparent;
+  font: 800 23px var(--font-mono);
+}
+#lookup-hint, #check-message {
+  font-size: 14px;
+  color: var(--ink-muted);
+  line-height: 1.55;
+  margin: 14px 0 20px;
+}
+#trusted-hash { padding: 12px; font: 500 14px var(--font-mono); }
+#run-check { margin-top: 20px; width: 100%; }
+.lookup-badge {
+  padding: 3px 10px;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  background: var(--surface-tint);
+  font: 800 12px/1.6 var(--font-mono);
+}
+.lookup-badge[data-phase="busy"] { background: var(--sky-soft); color: var(--sky-ink); }
+.lookup-badge[data-phase="success"] { background: var(--mint-soft); color: var(--mint-ink); }
+.lookup-badge[data-phase="error"] { background: var(--coral-soft); color: var(--coral-ink); }
+#verified-tip {
+  display: block;
+  margin: 5px 0 16px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.lookup-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.lookup-stats div {
+  font-size: 12px;
+  color: var(--ink-muted);
+  font-weight: 700;
+}
+.lookup-stats strong {
+  display: block;
+  font: 800 clamp(15px, 1.6vw, 21px) var(--font-mono);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+#proof-parts {
+  padding: 0;
+  margin: 20px 0 0;
+  font: 700 14px var(--font-mono);
+}
+#proof-parts li {
+  padding: 14px 0;
+  border-top: 1.5px dashed var(--ink-faint);
+  gap: 16px;
+}
+#proof-parts span { margin-right: auto; }
+#proof-parts a { font-size: 13px; }
+@media (max-width: 1160px) {
+  .nav { gap: 0; }
+  .nav a { padding-inline: 6px; font-size: 12px; }
+}
+@media (max-width: 1040px) {
+  .nav { display: none; }
+}
+@media (max-width: 800px) {
+  .explorer-grid { grid-template-columns: minmax(0, 1fr); }
+  #lookup {
+    border-right: 0;
+    border-bottom: var(--border-w) solid var(--ink);
+  }
+  #trusted-hash { font-size: 16px; }
+}
+@media (max-width: 480px) {
+  .explorer .win-dots { display: none; }
+  .explorer .win-title { font-size: 11px; }
+  .lookup-stats { grid-template-columns: auto auto; }
+  #proof-parts li { gap: 9px; font-size: 12px; }
+  #proof-parts a { font-size: 12px; }
+}

@@ -1,7 +1,11 @@
+import { explorerLabels, initExplorer } from "./explorer.js";
+
+let renderExplorer;
 const STATEMENT_HASH = "6268161f218fd15479414af407153d29158a41ea3beaec026d9f104469ed70b3";
 
 const I18N = {
   en: {
+    ...explorerLabels("en"),
     "nav.why": "Much Why",
     "nav.arch": "How It Works",
     "nav.bench": "Wow Bench",
@@ -109,6 +113,7 @@ const I18N = {
     "footer.sub": "1 DOGE = 1 DOGE · 1 PROOF = 273 KB · Zero-Knowledge UTXO Proofs for Dogecoin",
   },
   zh: {
+    ...explorerLabels("zh"),
     "nav.why": "为什么需要",
     "nav.arch": "工作原理",
     "nav.bench": "性能基准",
@@ -634,6 +639,7 @@ function applyLang(lang, { persist = false } = {}) {
     }
   });
 
+  renderExplorer?.();
   renderArchStage();
   renderBenchTable();
   renderCommand();
@@ -724,6 +730,7 @@ function main() {
   const savedLang = localStorage.getItem("doge-utreexo-lang-v1");
   const initialLang = savedLang === "zh" ? "zh" : "en";
   applyLang(initialLang);
+  renderExplorer = initExplorer(t, copyText);
 }
 
 main();

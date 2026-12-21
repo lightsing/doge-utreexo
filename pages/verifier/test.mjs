@@ -1,0 +1,105 @@
+// Use the public archive or a local clone supplied in PROOF_ARCHIVE.
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { test } from "node:test";
+import { BIP34, isCheckpoint, intervals, latestHeight } from "../site/assets/archive.js";
+
+test("archive prefixes have no overlaps or gaps, including the final tail", () => {
+  assert.deepEqual(intervals(7168).map(p => p.end), [4096, 6144, 7168]);
+  assert.equal(intervals(BIP34).at(-1).start, 1034240);
+  for (const h of [0, -1024, 1023, 1025, 1034384, 1.25, Infinity]) {
+    assert.equal(isCheckpoint(h), false);
+    assert.throws(() => intervals(h), RangeError);
+  }
+  for (let h = 1024; h < BIP34; h += 1024) {
+    let last = 0;
+    for (const { start, end } of intervals(h)) {
+      assert.equal(start, last);
+      assert.equal(start % (end - start), 0);
+      assert.ok(Number.isInteger(Math.log2(end - start)));
+      last = end;
+    }
+    assert.equal(last, h);
+  }
+});
+
+test("manual refresh bypasses cached tips and rejects incompatible archives", async () => {
+  const requests = [];
+  const original = globalThis.fetch;
+  const metadata = { guest: "guest-v1", network: "mainnet", leaf_blocks: 1024, height: 10240 };
+  globalThis.fetch = async url => {
+    requests.push(url);
+    if (requests.length === 3) return new Response(null, { status: 403 });
+    return Response.json(metadata);
+  };
+  try {
+    assert.equal(await latestHeight(), 10240);
+    metadata.height = 11264;
+    assert.equal(await latestHeight(true), 11264);
+    assert.notEqual(requests[0], requests[1]);
+    assert.equal(await latestHeight(true), 11264);
+    assert.equal(requests[3], requests[0]);
+    metadata.network = "testnet";
+    await assert.rejects(latestHeight(), /Unexpected archive/);
+    metadata.network = "mainnet";
+    metadata.height = 10241;
+    await assert.rejects(latestHeight(), /Unexpected archive/);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("the shipped worker accepts a real prefix and rejects altered data", async () => {
+  const replies = [];
+  const original = globalThis.fetch;
+  const fixtures = new Map();
+  globalThis.self = { postMessage: m => replies.push(m) };
+  const tip = "e9fd0dbd343a1343ed053791fbd6965a7dd5a05a404ac55383897484d79f79e7";
+  const parts = intervals(10240);
+  for (const { proof, receipt } of parts) {
+    for (const url of [proof, receipt]) {
+      if (process.env.PROOF_ARCHIVE) {
+        fixtures.set(url, await readFile(join(process.env.PROOF_ARCHIVE, url.split("/guest-v1/")[1])));
+      } else {
+        const res = await original(url);
+        assert.ok(res.ok, url);
+        fixtures.set(url, Buffer.from(await res.arrayBuffer()));
+      }
+    }
+  }
+  let change;
+  globalThis.fetch = async url => {
+    if (url.protocol === "file:") return new Response(await readFile(url));
+    const data = Buffer.from(fixtures.get(url));
+    if (change === "proof" && url === parts[1].proof) data[820] ^= 1;
+    if (change === "receipt" && url === parts[0].receipt) {
+      const receipt = JSON.parse(data);
+      receipt.after.live_utxos--;
+      return Response.json(receipt);
+    }
+    if (change === "trailing" && url === parts[0].proof) return new Response(Buffer.concat([data, Buffer.of(0)]));
+    if (change === "missing" && url === parts[1].proof) return new Response(null, { status: 404 });
+    if (change === "wrongRange" && url === parts[1].proof) return new Response(fixtures.get(parts[0].proof));
+    return new Response(data);
+  };
+  try {
+    await import("../site/assets/verify-worker.js");
+    async function run(mode, expected = "") {
+      change = mode;
+      replies.length = 0;
+      await self.onmessage({ data: { height: 10240, expected } });
+      return replies.at(-1);
+    }
+    assert.equal((await run("valid", tip)).after.block_hash, tip);
+    assert.deepEqual(replies.map(r => r.type), ["progress", "progress", "verified"]);
+    for (const mode of ["proof", "receipt", "trailing", "wrongRange"]) {
+      assert.equal((await run(mode)).reason, "invalid", mode);
+    }
+    assert.equal((await run("valid", "0".repeat(64))).reason, "mismatch");
+    assert.equal((await run("missing")).reason, "network");
+  } finally {
+    globalThis.fetch = original;
+    delete globalThis.self;
+  }
+});
