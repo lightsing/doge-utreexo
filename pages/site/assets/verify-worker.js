@@ -26,7 +26,7 @@ self.onmessage = async ({ data: { height, expected } }) => {
   try {
     const verifier = await createVerifier();
     const parts = intervals(height);
-    let after;
+    const receipts = [];
     let elapsed = 0;
     for (const [index, part] of parts.entries()) {
       failure = "network";
@@ -42,15 +42,18 @@ self.onmessage = async ({ data: { height, expected } }) => {
       if (verifier.verify_next(part.start, part.end, receipt.length, buffer.length) !== 1) {
         throw new Error("Verification failed");
       }
+      // Difference rounded totals so the printed rows sum to the final time.
+      const previous = Math.round(elapsed);
       elapsed += performance.now() - start;
-      after = JSON.parse(new TextDecoder().decode(receipt)).after;
-      self.postMessage({ type: "progress", done: index + 1 });
+      receipts.push(JSON.parse(new TextDecoder().decode(receipt)));
+      self.postMessage({ type: "progress", done: index + 1, ms: Math.round(elapsed) - previous });
     }
+    const after = receipts.at(-1).after;
     if (expected && after.block_hash !== expected) {
       self.postMessage({ type: "error", reason: "mismatch" });
       return;
     }
-    self.postMessage({ type: "verified", after, elapsed: Math.round(elapsed) });
+    self.postMessage({ type: "verified", after, receipts, elapsed: Math.round(elapsed) });
   } catch {
     self.postMessage({ type: "error", reason: failure });
   }

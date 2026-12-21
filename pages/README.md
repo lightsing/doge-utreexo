@@ -25,6 +25,23 @@ The supported heights are multiples of 1,024 through 1,034,240 and the final
 BIP34 tail at 1,034,383, as they become available. A published interval is
 always addressed by its exclusive start and inclusive end.
 
+### Reading the printed receipt
+
+The printer feeds one line per verified interval, with the local verification
+time in milliseconds. A failed check stops printing and leaves the completed
+lines visible. Only a complete, matching prefix earns the stamp. Printer sound
+is opt-in and the paper animation follows the reduced-motion preference.
+
+The totals on the slip cover the full prefix from genesis. The Code 39
+barcode encodes the requested height as ten digits. The timestamp is the
+local verification time in UTC, independent of the block timestamp.
+
+Select a line to inspect that interval below the slip. Its opening balance plus added outputs
+(the increase in cumulative leaf positions) minus spends gives the closing
+live UTXO count. Pick **Before** or **After** to inspect the forest. Each tree
+is schematic and its power of two counts positions, including spent ones.
+Select a peak to copy its root hash.
+
 ### Rebuild and test
 
 Run from the project root with Rust 1.96.1, Clang with WebAssembly support,

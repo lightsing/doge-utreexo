@@ -168,20 +168,107 @@
               </div>
               <p id="check-message" role="status" aria-live="polite"></p>
               <button type="button" class="btn btn-paper btn-sm" id="nearest" hidden></button>
-              <div id="verified-data" hidden>
-                <div class="lookup-line">
-                  <span data-i18n="explore.tip">Block hash</span>
-                  <button type="button" class="lookup-latest" id="copy-tip"></button>
-                </div>
-                <code id="verified-tip"></code>
-                <div class="lookup-stats">
-                  <div><strong id="utxo-count"></strong><span data-i18n="explore.utxos">Live UTXOs</span></div>
-                  <div><strong id="root-count"></strong><span data-i18n="explore.roots">Forest roots</span></div>
-                  <div><strong id="check-time"></strong><span data-i18n="explore.time">Verify time</span></div>
-                </div>
-              </div>
               <ol id="proof-parts"></ol>
             </div>
+          </div>
+          <div id="receipt" hidden tabindex="-1" role="region" aria-labelledby="printer-title">
+            <div class="printer-shell">
+              <div class="printer-face">
+                <strong id="printer-title">Ð / Utreexo</strong>
+                <span class="printer-vents" aria-hidden="true"></span>
+                <span id="printer-status" role="status"></span>
+                <button type="button" id="printer-sound" aria-pressed="false">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 9h4l5-4v14l-5-4H3Z"/>
+                    <path class="sound-on" d="M16 8q4 4 0 8M19 5q7 7 0 14"/>
+                    <path class="sound-off" d="m16 10 5 5m-5 0 5-5"/>
+                  </svg>
+                </button>
+                <button type="button" id="printer-feed"></button>
+              </div>
+              <div class="printer-slot"></div>
+            </div>
+            <div class="paper-track">
+              <div id="tape">
+                <article id="receipt-paper" hidden>
+                  <header class="ticket-top">
+                    <svg viewBox="0 0 32 27" width="49" height="41" fill="currentColor" aria-hidden="true" shape-rendering="crispEdges">
+                      <path fill-rule="evenodd" d="M3 1h4v1h2v2h2v1h10V4h2V2h2V1h4v3h1v11h1v6h-2v2h-4v2h-5v1h-8v-1H7v-2H3v-2H1v-6h1V4h1ZM5 3v3H4v8H3v6h2v2h4v1h4v1h6v-1h4v-1h4v-2h2v-6h-1V6h-1V3h-2v2h-2v2H9V5H7V3Z"/>
+                      <path d="M6 6h1v1h2v1H8v1H6Zm19 0h1v3h-2V8h-1V7h2ZM8 11h3v1H8Zm13-1h3v1h-3ZM8 14h1v-1h3v3H9v-1H8Zm12-1h3v-1h1v3h-4Zm-7 4h6v2h-2v2h-2v-2h-2Zm-3 2h2v1h3v1h2v-1h4v-1h1v2h-2v1h-3v-1h-2v1h-3v-1h-2Z"/>
+                    </svg>
+                    <h3>DOGE UTREEXO</h3>
+                    <span data-i18n="explore.slip">PROOF RECEIPT</span>
+                  </header>
+                  <div class="slip-line"><time id="print-time"></time><b>MAINNET</b></div>
+                  <div class="slip-line"><span>OPENVM / GUEST V1</span><b id="print-target"></b></div>
+                  <div class="ticket-ledger">
+                    <div class="slip-line"><span data-i18n="explore.added">Outputs added</span><b id="print-added"></b></div>
+                    <div class="slip-line"><span data-i18n="explore.spent">Outputs spent</span><b id="print-spent"></b></div>
+                    <div class="slip-line slip-total"><span data-i18n="explore.total">LIVE UTXOs</span><b id="utxo-count"></b></div>
+                  </div>
+                  <div class="slip-record">
+                    <div><span data-i18n="explore.roots">Forest roots</span> <b id="root-count"></b></div>
+                    <div><span data-i18n="explore.time">Verify time</span> <b id="check-time"></b></div>
+                    <div>TIP <span id="short-tip"></span></div>
+                    <div id="ticket-stamp"><span>DOGE</span><strong></strong><span>UTREEXO</span></div>
+                  </div>
+                  <div class="slip-line slip-columns">
+                    <span data-i18n="explore.proofRange">BLOCK RANGE</span><span data-i18n="explore.duration">TIME</span>
+                  </div>
+                </article>
+                <div id="print-error" hidden></div>
+                <div id="print-log"></div>
+                <div class="ticket-stub">
+                  <svg id="statement-bars" viewBox="0 0 156 28" preserveAspectRatio="none" aria-hidden="true"><path fill="currentColor"></path></svg>
+                  <div id="slip-number"></div>
+                  <div class="ticket-thanks">*** MUCH PROOF · VERY WOW ***</div>
+                </div>
+              </div>
+            </div>
+            <details id="verified-data" hidden>
+              <summary data-i18n="explore.inspect">Inspect receipts &amp; forest</summary>
+              <div class="ticket-topline">
+                <strong id="ticket-height"></strong>
+                <div class="ticket-nav">
+                  <button type="button" id="receipt-prev">←</button>
+                  <span id="receipt-index" class="mono"></span>
+                  <button type="button" id="receipt-next">→</button>
+                </div>
+              </div>
+              <div class="interval-ledger">
+                <div class="lookup-line"><span data-i18n="explore.opening">Live at start</span><b id="receipt-open"></b></div>
+                <div class="lookup-line"><span data-i18n="explore.added">Outputs added</span><b id="receipt-added"></b></div>
+                <div class="lookup-line"><span data-i18n="explore.spent">Outputs spent</span><b id="receipt-spent"></b></div>
+                <div class="lookup-line"><span data-i18n="explore.utxos">Live UTXOs</span><b id="receipt-balance"></b></div>
+              </div>
+              <div class="ticket-forest">
+                <div class="lookup-line">
+                  <strong data-i18n="explore.forest">Utreexo forest</strong>
+                  <div class="ticket-switch">
+                    <button type="button" id="forest-before" data-i18n="explore.before">Before</button>
+                    <button type="button" id="forest-after" data-i18n="explore.after">After</button>
+                  </div>
+                </div>
+                <div id="forest-counts"></div>
+                <div id="root-trees" role="group"></div>
+                <div id="root-info">
+                  <div class="lookup-line"><b id="root-size"></b><button type="button" class="lookup-latest" id="root-copy"></button></div>
+                  <code id="root-hash"></code>
+                </div>
+              </div>
+              <div class="ticket-foot">
+                <details id="receipt-fields">
+                  <summary><span data-i18n="explore.details">Receipt details</span> · <span id="statement-id"></span></summary>
+                  <dl></dl>
+                </details>
+                <a id="receipt-json" target="_blank" rel="noopener">JSON ↗</a>
+              </div>
+              <div class="lookup-line">
+                <strong id="verified-at"></strong>
+                <button type="button" class="lookup-latest" id="copy-tip"></button>
+              </div>
+              <code id="verified-tip"></code>
+            </details>
           </div>
         </div>
       </div>

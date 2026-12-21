@@ -1,4 +1,5 @@
 import { WIDTH, BIP34, intervals, isCheckpoint, latestHeight } from "./archive.js";
+import { initReceipt, receiptLabels } from "./receipt.js";
 
 const labels = {
   en: {
@@ -52,7 +53,7 @@ const labels = {
 };
 
 export function explorerLabels(lang) {
-  return Object.fromEntries(Object.entries(labels[lang]).map(([k,v]) => ["explore." + k, v]));
+  return Object.fromEntries(Object.entries({ ...labels[lang], ...receiptLabels[lang] }).map(([k,v]) => ["explore." + k, v]));
 }
 
 export function initExplorer(t, copyText) {
@@ -61,7 +62,9 @@ export function initExplorer(t, copyText) {
   const num = n => n.toLocaleString("en-US");
   const input = el("height");
   const hash = el("trusted-hash");
-  let latest = 0, loading = false, worker, timer, result, failure, done = 0;
+  const ticket = initReceipt(str, copyText);
+  el("printer-feed").onclick = () => el("lookup").requestSubmit();
+  let latest = 0, loading = false, worker, timer, result, failure, timings = [];
   const height = () => {
     const text = input.value.trim();
     return /^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(text) ? Number(text.replaceAll(",", "")) : 0;
@@ -75,6 +78,7 @@ export function initExplorer(t, copyText) {
     return null;
   }
   function render() {
+    const done = timings.length;
     const h = height();
     const issue = problem(h);
     const parts = !issue ? intervals(h) : [];
@@ -100,7 +104,6 @@ export function initExplorer(t, copyText) {
     el("nearest").hidden = !["gap", "future"].includes(issue) || loading;
     el("nearest").textContent = str("nearest") + " " + num(nearest);
     el("nearest").onclick = () => select(nearest);
-    el("verified-data").hidden = !result;
     if (result) {
       el("verified-tip").textContent = result.after.block_hash;
       el("copy-tip").textContent = t("btn.copy");
@@ -110,8 +113,16 @@ export function initExplorer(t, copyText) {
     }
     el("proof-parts").replaceChildren(...parts.map((part, i) => {
       const row = document.createElement("li");
-      const range = document.createElement("span");
-      range.textContent = (i < done ? "✓ " : "") + num(part.start + 1) + "–" + num(part.end);
+      const range = document.createElement(result ? "button" : "span");
+      if (result) {
+        range.type = "button";
+        range.setAttribute("aria-controls", "verified-data");
+        range.setAttribute("aria-label", str("receipt") + " " + num(part.start + 1) + "–" + num(part.end));
+        range.onclick = () => ticket.select(i);
+      }
+      range.className = "proof-range";
+      range.classList.toggle("checked", i < done);
+      range.textContent = num(part.start + 1) + "–" + num(part.end);
       row.append(range);
       for (const kind of ["proof", "receipt"]) {
         const link = document.createElement("a");
@@ -124,6 +135,7 @@ export function initExplorer(t, copyText) {
       }
       return row;
     }));
+    ticket.update(loading ? [] : parts, { phase, result, failure, timings });
   }
   function stop() {
     worker?.terminate();
@@ -133,7 +145,7 @@ export function initExplorer(t, copyText) {
   function reset() {
     stop();
     result = failure = null;
-    done = 0;
+    timings = [];
     render();
   }
   function select(h) {
@@ -171,8 +183,9 @@ export function initExplorer(t, copyText) {
   el("lookup").onsubmit = event => {
     event.preventDefault();
     if (loading || worker) return;
-    reset();
-    if (problem(height())) return;
+    if (problem(height())) return reset();
+    result = failure = null;
+    timings = [];
     try {
       const job = new Worker(new URL("./verify-worker.js", import.meta.url), { type: "module" });
       worker = job;
@@ -180,7 +193,7 @@ export function initExplorer(t, copyText) {
       job.onmessage = ({ data }) => {
         if (job !== worker) return;
         if (data.type === "error") return fail(data.reason);
-        if (data.type === "progress") done = data.done;
+        if (data.type === "progress") timings.push(data.ms);
         if (data.type === "verified") {
           stop();
           result = data;
@@ -189,8 +202,9 @@ export function initExplorer(t, copyText) {
         render();
       };
       timer = setTimeout(() => fail("network"), 120000);
-      job.postMessage({ height: height(), expected: expected() });
       render();
+      ticket.start();
+      job.postMessage({ height: height(), expected: expected() });
     } catch { fail("engine"); }
   };
   refresh();

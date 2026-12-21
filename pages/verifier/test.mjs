@@ -4,6 +4,14 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { BIP34, isCheckpoint, intervals, latestHeight } from "../site/assets/archive.js";
+import { peaks } from "../site/assets/receipt.js";
+
+test("receipt forest keeps largest peaks first, including empty and single-leaf peaks", () => {
+  assert.deepEqual(peaks({ num_leaves: 0, roots: [] }), []);
+  assert.deepEqual(peaks({ num_leaves: 13, roots: ["a", null, "b"] }), [
+    { level: 3, hash: "a" }, { level: 2, hash: null }, { level: 0, hash: "b" },
+  ]);
+});
 
 test("archive prefixes have no overlaps or gaps, including the final tail", () => {
   assert.deepEqual(intervals(7168).map(p => p.end), [4096, 6144, 7168]);
@@ -91,13 +99,21 @@ test("the shipped worker accepts a real prefix and rejects altered data", async 
       await self.onmessage({ data: { height: 10240, expected } });
       return replies.at(-1);
     }
-    assert.equal((await run("valid", tip)).after.block_hash, tip);
+    const verified = await run("valid", tip);
+    assert.equal(verified.after.block_hash, tip);
+    assert.deepEqual(verified.receipts, parts.map(p => JSON.parse(fixtures.get(p.receipt))));
+    assert.deepEqual(verified.receipts.at(-1).after, verified.after);
+    assert.ok(replies.slice(0, -1).every(r => Number.isFinite(r.ms) && r.ms >= 0 && !r.receipts));
+    assert.equal(replies.slice(0, -1).reduce((sum, r) => sum + r.ms, 0), verified.elapsed);
     assert.deepEqual(replies.map(r => r.type), ["progress", "progress", "verified"]);
     for (const mode of ["proof", "receipt", "trailing", "wrongRange"]) {
       assert.equal((await run(mode)).reason, "invalid", mode);
+      assert.ok(replies.every(r => !r.receipts), mode);
     }
     assert.equal((await run("valid", "0".repeat(64))).reason, "mismatch");
+    assert.ok(replies.every(r => !r.receipts));
     assert.equal((await run("missing")).reason, "network");
+    assert.ok(replies.every(r => !r.receipts));
   } finally {
     globalThis.fetch = original;
     delete globalThis.self;
