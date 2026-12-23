@@ -228,7 +228,9 @@ On each worker install Python 3.10+ and place `scripts/dispatch.py`, the CUDA bu
 
 Add one alias per GPU to `target/workers`, one per line. The dispatcher reloads it every three seconds. Removing an alias lets its current job finish. Each job sends just the witnesses and receipts for one complete, aligned leaf. Workers need neither RPC access nor a forest database. The master reconstructs the receipt locally, verifies the returned proof using the pinned key and installs the pair atomically.
 
-`--lead 4` reserves the first four missing leaves for local work. Failed jobs can be reassigned after a disconnect or timeout (`--timeout 3600` in seconds). The local prover keeps moving, proves any gaps, handles partial leaves and joins the tree in order. For publishing, use the contiguous prefix with all required parents and run `verify-archive` at that checkpoint. Workers can finish later intervals first.
+The first worker starts halfway through the prepared, unfinished leaves. Each additional worker splits the remaining tail in half. With 64 pending leaves, the first three workers start at offsets 32, 48 and 56. Each advances in order within its range, one leaf at a time. A worker that finishes its range can split the largest remaining backlog. The local GPU always has priority over the first `--lead 4` missing leaves.
+
+Failed jobs can be reassigned after a disconnect or timeout (`--timeout 3600` in seconds). The local prover keeps moving, proves any gaps, handles partial leaves and joins the tree in order. For publishing, use the contiguous prefix with all required parents and run `verify-archive` at that checkpoint. Workers can finish later intervals first.
 
 ## Project layout
 

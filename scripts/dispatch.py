@@ -3,6 +3,7 @@
 
 import argparse
 import asyncio
+from bisect import bisect_right
 from dataclasses import dataclass
 import fcntl
 import hashlib
@@ -274,12 +275,65 @@ async def assign(args, spool, name, leaf):
     print(f"accepted={name} leaf={leaf.name}", flush=True)
 
 
+class Partitions:
+    """Keep cuts stable as witnesses arrive. The local prover owns the prefix."""
+
+    def __init__(self):
+        self.starts = {}
+
+    def plan(self, workers, missing, busy, lead):
+        self.starts = {name: cut for name, cut in self.starts.items() if name in workers}
+        reserved = set(missing[:lead]) | set(busy.values())
+        for name in workers:
+            if name in busy:
+                continue
+            cuts = sorted(self.starts.values())
+            ranges = [[] for _ in range(len(cuts) + 1)]
+            for leaf in missing:
+                ranges[bisect_right(cuts, leaf.start)].append(leaf)
+
+            # Finish the current interval from left to right. A returning
+            # worker whose interval is empty can help the largest backlog.
+            old = self.starts.get(name)
+            if old is not None:
+                i = bisect_right(cuts, old)
+                job = next((leaf for leaf in ranges[i] if leaf not in reserved), None)
+                if job is not None:
+                    reserved.add(job)
+                    yield name, job
+                    continue
+                del self.starts[name]
+                ranges[i - 1].extend(ranges.pop(i))
+
+            # New workers successively bisect the tail (1/2, 3/4, 7/8).
+            # Include occupied leaves when computing the cut, but never
+            # take a reserved or in-flight job.
+            order = sorted(ranges, key=len, reverse=True)
+            if old is None:
+                order = [ranges[-1]] + [r for r in order if r is not ranges[-1]]
+            for group in order:
+                job = next(
+                    (
+                        leaf
+                        for leaf in group[len(group) // 2 :]
+                        if leaf not in reserved and leaf.start not in self.starts.values()
+                    ),
+                    None,
+                )
+                if job is not None:
+                    self.starts[name] = job.start
+                    reserved.add(job)
+                    yield name, job
+                    break
+
+
 async def coordinate(args):
     spool = Spool(args.inputs)
     index = json.loads((args.archive / "index.json").read_bytes())
     if index["leaf_blocks"] != spool.width:
         raise ValueError("archive and producer leaf widths differ")
     pending = {}
+    partitions = Partitions()
     retry = {}
     local_only = set()
     current = None
@@ -314,14 +368,10 @@ async def coordinate(args):
         if not missing and not pending and (args.inputs / "count").is_file():
             if int((args.inputs / "count").read_text()) == spool.index:
                 return
-        busy = local_only | {leaf for leaf, _ in pending.values()}
-        jobs = iter(leaf for leaf in missing[args.lead :] if leaf not in busy)
-        for name in workers:
-            if name in pending or retry.get(name, 0) > time.monotonic():
-                continue
-            leaf = next(jobs, None)
-            if leaf is None:
-                break
+        busy = {name: leaf for name, (leaf, _) in pending.items()}
+        available = [name for name in workers if retry.get(name, 0) <= time.monotonic()]
+        eligible = [leaf for leaf in missing if leaf not in local_only]
+        for name, leaf in partitions.plan(available, eligible, busy, args.lead):
             pending[name] = (leaf, asyncio.create_task(assign(args, spool, name, leaf)))
         await asyncio.sleep(3)
 

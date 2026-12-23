@@ -14,6 +14,45 @@ from unittest.mock import patch
 import dispatch
 
 
+class PartitionsTests(unittest.TestCase):
+    def setUp(self):
+        self.plan = dispatch.Partitions().plan
+        self.leaves = [dispatch.Leaf(i * 1024, 1024, i, 1) for i in range(12, 76)]
+
+    def test_hot_add_splits_unfinished_tail_without_moving_busy_jobs(self):
+        busy = {}
+        workers = []
+        for name, offset in zip(("one", "two", "three", "four"), (32, 48, 56, 60)):
+            workers.append(name)
+            assigned = dict(self.plan(workers, self.leaves, busy, 4))
+            self.assertEqual(assigned, {name: self.leaves[offset]})
+            busy.update(assigned)
+        self.assertEqual(list(self.plan(workers, self.leaves, busy, 4)), [])
+        # A faster worker stays in its range even when preparation advances.
+        extra = [dispatch.Leaf(i * 1024, 1024, i, 1) for i in range(76, 100)]
+        missing = self.leaves + extra
+        missing.remove(busy.pop("two"))
+        self.assertEqual(dict(self.plan(workers, missing, busy, 4)), {"two": self.leaves[49]})
+
+    def test_splits_by_missing_leaves_and_steals_from_largest_interval(self):
+        missing = self.leaves[:8] + self.leaves[24:32]
+        jobs = dict(self.plan(["one", "two"], missing, {}, 4))
+        self.assertEqual(jobs, {"one": missing[8], "two": missing[12]})
+        # The second worker has exhausted its quarter while the first is busy.
+        jobs = dict(self.plan(["one", "two"], missing[:12], {"one": jobs["one"]}, 4))
+        self.assertEqual(jobs, {"two": missing[4]})
+
+    def test_removed_worker_drains_and_cannot_be_assigned_twice(self):
+        workers = ["one", "two", "three"]
+        missing = self.leaves[:7]
+        assigned = dict(self.plan(workers, missing, {}, 4))
+        self.assertEqual(set(assigned.values()), set(missing[4:]))
+        jobs = dict(self.plan(["new"], missing, assigned, 4))
+        self.assertEqual(jobs, {})
+        jobs = dict(self.plan(["new"], missing[:4], {}, 4))
+        self.assertEqual(jobs, {})
+
+
 class DispatcherTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
