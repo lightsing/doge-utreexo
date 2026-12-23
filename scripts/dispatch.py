@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import re
+import signal
 import struct
 import subprocess
 import sys
@@ -18,10 +19,13 @@ import tempfile
 import time
 
 # Only a count and length-delimited files cross the wire. Neither peer
-# specifies paths on the other machine. The reply contains only proof bytes.
+# specifies paths on the other machine. V2 adds a GPU-start acknowledgement
+# before the same length-delimited proof. One SSH connection per leaf in both.
 HEADER = struct.Struct("!8sII")
 SIZE = struct.Struct("!I")
 MAGIC = b"DOGELF01"
+PREFETCH_MAGIC = b"DOGELF02"
+STARTED = b"RUN!"
 PROOF_LIMIT = 4 << 20
 JOB_LIMIT = 512 << 20
 BATCH_LIMIT = 4096
@@ -48,10 +52,19 @@ def read_exact(stream, length):
     return data
 
 
-def unpack(stream, folder):
+def read_header(stream):
     magic, width, count = HEADER.unpack(read_exact(stream, HEADER.size))
-    if magic != MAGIC or not (0 < count <= min(BATCH_LIMIT, width)) or width & (width - 1):
+    if (
+        magic not in (MAGIC, PREFETCH_MAGIC)
+        or not 0 < count <= min(BATCH_LIMIT, width)
+        or width & (width - 1)
+    ):
         raise ValueError("invalid job header")
+    return magic, width, count
+
+
+def unpack(stream, folder, header=None):
+    _, width, count = header or read_header(stream)
     remaining = JOB_LIMIT
     for i in range(count):
         for suffix, limit in PARTS:
@@ -70,12 +83,43 @@ def unpack(stream, folder):
     (folder / "archive-every").write_text(str(width))
 
 
+def receive(args, root, lock):
+    # One receiver OR waiter per installation. The directory survives script
+    # replacement and needs no writable lock file under the forced SSH gate.
+    def expired(*_):
+        raise TimeoutError("worker receive or GPU wait timed out")
+
+    queue = os.open(args.host.parent, os.O_DIRECTORY | os.O_RDONLY)
+    try:
+        fcntl.flock(queue, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        signal.signal(signal.SIGALRM, expired)
+        signal.alarm(args.timeout)
+        header = read_header(sys.stdin.buffer)
+        magic = header[0]
+        if magic == MAGIC:
+            # Legacy clients expect a busy worker to reject the job immediately.
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        unpack(sys.stdin.buffer, root, header)
+        if magic == PREFETCH_MAGIC:
+            signal.alarm(args.timeout)
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        return magic
+    finally:
+        signal.alarm(0)
+        os.close(queue)
+
+
 def worker(args):
     # A disconnected SSH client may leave a prover running briefly.
     with args.host.open("rb") as lock, tempfile.TemporaryDirectory() as directory:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         root = Path(directory)
-        unpack(sys.stdin.buffer, root)
+        if receive(args, root, lock) == PREFETCH_MAGIC:
+            timestamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+            print(f"job {timestamp}", file=sys.stderr, flush=True)
+            # Only now can the master open the next connection without a
+            # faster upload overtaking this one.
+            sys.stdout.buffer.write(STARTED)
+            sys.stdout.buffer.flush()
         subprocess.run(
             [args.host, "prove-leaf", root, root / "out"],
             stdin=subprocess.DEVNULL,
@@ -89,7 +133,7 @@ def worker(args):
             proof = f.read(PROOF_LIMIT + 1)
         if not 0 < len(proof) <= PROOF_LIMIT:
             raise ValueError("invalid proof size")
-        sys.stdout.buffer.write(SIZE.pack(len(proof)) + proof)
+    sys.stdout.buffer.write(SIZE.pack(len(proof)) + proof)
 
 
 class Spool:
@@ -155,8 +199,8 @@ def job_files(inputs, leaf):
     return files
 
 
-async def send_job(writer, leaf, files):
-    writer.write(HEADER.pack(MAGIC, leaf.width, leaf.count))
+async def send_job(writer, leaf, files, magic=MAGIC):
+    writer.write(HEADER.pack(magic, leaf.width, leaf.count))
     for path, size in files:
         with path.open("rb") as f:
             writer.write(SIZE.pack(size))
@@ -168,7 +212,17 @@ async def send_job(writer, leaf, files):
     writer.close()
 
 
-async def exchange(command, inputs, leaf):
+async def read_proof(proc):
+    (size,) = SIZE.unpack(await proc.stdout.readexactly(SIZE.size))
+    if not 0 < size <= PROOF_LIMIT:
+        raise ValueError("invalid proof size")
+    proof = await proc.stdout.readexactly(size)
+    if await proc.stdout.read(1) or await proc.wait() != 0:
+        raise ValueError("invalid worker response")
+    return proof
+
+
+async def exchange(command, inputs, leaf, *, on_start=None, timeout=None):
     files = job_files(inputs, leaf)
     proc = await asyncio.create_subprocess_exec(
         *command,
@@ -177,14 +231,16 @@ async def exchange(command, inputs, leaf):
         stderr=asyncio.subprocess.DEVNULL,
     )
     try:
-        await send_job(proc.stdin, leaf, files)
-        (size,) = SIZE.unpack(await proc.stdout.readexactly(SIZE.size))
-        if not 0 < size <= PROOF_LIMIT:
-            raise ValueError("invalid proof size")
-        proof = await proc.stdout.readexactly(size)
-        if await proc.stdout.read(1) or await proc.wait() != 0:
-            raise ValueError("invalid worker response")
-        return proof
+        if on_start is None:
+            await send_job(proc.stdin, leaf, files)
+            return await read_proof(proc)
+        # A predecessor can use its entire proof budget while this job waits.
+        await asyncio.wait_for(send_job(proc.stdin, leaf, files, PREFETCH_MAGIC), timeout)
+        marker = await asyncio.wait_for(proc.stdout.readexactly(len(STARTED)), timeout)
+        if marker != STARTED:
+            raise ValueError("invalid worker start")
+        on_start()
+        return await asyncio.wait_for(read_proof(proc), timeout)
     finally:
         if proc.returncode is None:
             try:
@@ -262,10 +318,22 @@ def accept(args, leaf, proof):
         )
 
 
-async def assign(args, spool, name, leaf):
-    print(f"dispatch={name} leaf={leaf.name} batches={leaf.count}", flush=True)
+async def assign(args, spool, name, leaf, *, started=None, prefetch=False):
+    def dispatch():
+        if started is not None:
+            started(name, leaf)
+        print(f"dispatch={name} leaf={leaf.name} batches={leaf.count}", flush=True)
+
     command = ssh(name, args.ssh_config, args.timeout)
-    proof = await asyncio.wait_for(exchange(command, args.inputs, leaf), args.timeout)
+    if started is None:
+        dispatch()
+        proof = await asyncio.wait_for(exchange(command, args.inputs, leaf), args.timeout)
+    else:
+        event = "prefetch" if prefetch else "transfer"
+        print(f"{event}={name} leaf={leaf.name} batches={leaf.count}", flush=True)
+        proof = await exchange(
+            command, args.inputs, leaf, on_start=dispatch, timeout=args.timeout
+        )
     # Leave the active leaf and one spare to the local prover even if a
     # slow worker fell behind. Late results cannot replace completed nodes.
     if leaf not in spool.missing(args.archive)[2:]:
@@ -281,10 +349,12 @@ class Partitions:
     def __init__(self):
         self.starts = {}
 
-    def plan(self, workers, missing, busy, lead):
+    def plan(self, workers, missing, busy, lead, *, active=None):
         self.starts = {name: cut for name, cut in self.starts.items() if name in workers}
-        reserved = set(missing[:lead]) | set(busy.values())
-        for name in workers:
+        active = active or {}
+        reserved = set(missing[:lead]) | set(busy.values()) | set(active.values())
+        # Give idle GPUs first choice before filling any prefetch slots.
+        for name in sorted(workers, key=lambda name: name in active):
             if name in busy:
                 continue
             cuts = sorted(self.starts.values())
@@ -332,12 +402,21 @@ async def coordinate(args):
     index = json.loads((args.archive / "index.json").read_bytes())
     if index["leaf_blocks"] != spool.width:
         raise ValueError("archive and producer leaf widths differ")
-    pending = {}
+    pending = {}  # (worker, leaf) -> task, including removed workers draining
+    active = {}  # latest GPU-start acknowledgement per worker
+    prefetch = getattr(args, "prefetch", 0)
+    changed = asyncio.Event()
+
+    def started(name, leaf):
+        active[name] = leaf
+        changed.set()
+
     partitions = Partitions()
     retry = {}
     local_only = set()
     current = None
     while True:
+        changed.clear()
         spool.scan()
         try:
             workers = aliases(args.workers)
@@ -347,9 +426,13 @@ async def coordinate(args):
         if workers != current:
             current = workers
             print(f"workers={len(workers)} local_reserve={args.lead}", flush=True)
-        for name, (leaf, task) in list(pending.items()):
+        for (name, leaf), task in list(pending.items()):
             if task.done():
-                del pending[name]
+                del pending[name, leaf]
+                # A successor can start or even finish while its predecessor
+                # is still returning or verifying a proof.
+                if active.get(name) == leaf:
+                    del active[name]
                 try:
                     task.result()
                 except LocalOnly as error:
@@ -368,12 +451,27 @@ async def coordinate(args):
         if not missing and not pending and (args.inputs / "count").is_file():
             if int((args.inputs / "count").read_text()) == spool.index:
                 return
-        busy = {name: leaf for name, (leaf, _) in pending.items()}
+        # Only an acknowledged, sole job permits another transfer. Anything
+        # else (uploading, queued, older reply, or legacy job) blocks a slot.
+        busy = {name: leaf for name, leaf in pending if active.get(name) != leaf}
         available = [name for name in workers if retry.get(name, 0) <= time.monotonic()]
         eligible = [leaf for leaf in missing if leaf not in local_only]
-        for name, leaf in partitions.plan(available, eligible, busy, args.lead):
-            pending[name] = (leaf, asyncio.create_task(assign(args, spool, name, leaf)))
-        await asyncio.sleep(3)
+        for name, leaf in partitions.plan(available, eligible, busy, args.lead, active=active):
+            if prefetch:
+                job = assign(args, spool, name, leaf, started=started, prefetch=name in active)
+            else:
+                job = assign(args, spool, name, leaf)
+            task = asyncio.create_task(job)
+            pending[name, leaf] = task
+            if prefetch:
+                task.add_done_callback(lambda _: changed.set())
+        if prefetch:
+            try:
+                await asyncio.wait_for(changed.wait(), 3)
+            except asyncio.TimeoutError:
+                pass
+        else:
+            await asyncio.sleep(3)
 
 
 def main():
@@ -389,6 +487,13 @@ def main():
         "--ssh-config", type=Path, help="use this OpenSSH config for worker aliases"
     )
     parser.add_argument("--lead", type=int, default=4)
+    parser.add_argument(
+        "--prefetch",
+        type=int,
+        choices=(0, 1),
+        default=0,
+        help="master: overlap one extra witness transfer per GPU (requires upgraded workers)",
+    )
     parser.add_argument("--vk", type=Path, default=Path("/work/openvm.vk"))
     parser.add_argument("--pin")
     args = parser.parse_args()
