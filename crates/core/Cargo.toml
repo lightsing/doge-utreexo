@@ -2,13 +2,14 @@
 name = "doge-utreexo-core"
 version = "0.3.0"
 edition = "2024"
-license.workspace = true
+# The isolated guest build has no host workspace manifest.
+license = "MIT OR Apache-2.0"
 publish = false
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 postcard = { version = "1", default-features = false, features = ["alloc"] }
-planchet-consensus = { git = "https://github.com/DogeOS69/planchet.git", rev = "e7e341264764dbfe2b073f13588f06d514f07af5" }
+planchet-consensus = "=0.0.0-alpha.0"
 sha2 = "0.10"
 rustreexo = { version = "=0.7.0", default-features = false }
 

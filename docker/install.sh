@@ -25,6 +25,6 @@ tar -xzf /downloads/sp1.tgz -C /opt/succinct
 if ! rustup toolchain list | grep -q '^succinct'; then
     rustup toolchain link succinct /opt/succinct
 fi
-rustup toolchain install nightly-2026-03-17 --profile minimal --component rust-src --no-self-update
+rustup toolchain install "$OPENVM_RUST_TOOLCHAIN" --profile minimal --component rust-src --no-self-update
 rustc +succinct --version
-rustc +nightly-2026-03-17 --version
+rustc +"$OPENVM_RUST_TOOLCHAIN" --version

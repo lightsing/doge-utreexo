@@ -60,7 +60,17 @@ python3 scripts/reference.py
 
 ### 1. 可重复构建（Linux / Docker）
 
-为了让任何人都能编译出字节级完全一致的 guest ELF 和验证密钥，推荐使用 Docker 构建（需要 Linux/amd64 Buildx）：
+只构建 OpenVM guest 时，使用 Linux/amd64 Docker Buildx 运行以下命令。
+
+```sh
+scripts/docker-build.sh --guest artifacts/openvm
+```
+
+这条命令只生成 `guest/openvm.elf`、`guest/source.tar.gz` 和 `SHA256SUMS`，无需编译 Host。
+从源码包复现 ELF 或从完整仓库导出 VK 的步骤见 [guest 构建说明](backends/openvm/guest/README.md)。
+历史 Guest v1 证明仍需使用 v1 的程序标识和原验证密钥。
+
+需要 Host 和验证密钥时，运行完整构建。
 
 ```sh
 scripts/docker-build.sh artifacts/release
@@ -68,7 +78,7 @@ scripts/docker-build.sh artifacts/release
 
 产物在 `artifacts/release/` 下，包含：
 - `bin/`：`doge-utreexo`、`doge-openvm`、`doge-sp1`
-- `guest/`：`openvm.elf`、`sp1.elf`
+- `guest/`：`openvm.elf`、`source.tar.gz`（OpenVM）、`sp1.elf`
 - `keys/openvm.vk`：OpenVM 离线验证密钥
 - `SHA256SUMS`：所有产物的校验和（运行两次构建输出到不同目录，两份 `SHA256SUMS` 应完全一致）
 

@@ -5,7 +5,9 @@ cd /work
 source docker/env.sh
 out=${1:-/out/release}
 [[ $out = /* && ! -e $out ]] || { echo "provide a new absolute output directory" >&2; exit 2; }
-mkdir -p "$out"/{bin,guest,keys,manifests}
+bash docker/guest.sh "$out"
+mkdir -p "$out"/{bin,keys,manifests}
+mv "$out/SHA256SUMS" "$out/manifests/openvm.sha256"
 cargo +"$HOST_TOOLCHAIN" build --locked --release -p doge-utreexo
 install -m755 target/release/doge-utreexo "$out/bin/"
 for backend in openvm sp1; do
@@ -14,11 +16,9 @@ for backend in openvm sp1; do
 done
 # OpenVM's LLVM-generated local symbol suffixes vary across clean builds.
 # Discard the host symbol table and its derived linker ID at export only.
-# Keep all guest images byte-for-byte as emitted by the SDKs.
 objcopy --strip-all --remove-section .note.gnu.build-id "$out/bin/doge-openvm"
-# This SDK builds its guest on first use. Derive the trusted VK from that build.
-"$out/bin/doge-openvm" export-vk "$out/keys/openvm.vk"
-install -m644 backends/openvm/guest/target/riscv32im-risc0-zkvm-elf/release/doge-openvm-guest "$out/guest/openvm.elf"
+# Derive the trusted VK from exactly the ELF that ships in this release.
+DOGE_OPENVM_ELF="$out/guest/openvm.elf" "$out/bin/doge-openvm" export-vk "$out/keys/openvm.vk"
 install -m644 backends/sp1/guest/target/elf-compilation/riscv64im-succinct-zkvm-elf/release/doge-sp1-guest "$out/guest/sp1.elf"
 {
     cat docker/image.txt
@@ -30,7 +30,8 @@ install -m644 backends/sp1/guest/target/elf-compilation/riscv64im-succinct-zkvm-
 } >"$out/manifests/tools.txt"
 sha256sum Cargo.lock backends/*/*/Cargo.lock >"$out/manifests/locks.sha256"
 find Cargo.toml Cargo.lock crates fixtures backends docker scripts -name target -prune -o \
-  -type f \( -name '*.rs' -o -name '*.lock' -o -name '*.toml' -o -name '*.bin' -o -name '*.hex' \
+  -type f \( -name '*.rs' -o -name '*.ld' -o -name '*.lock' -o -name '*.toml' -o -name '*.bin' -o -name '*.hex' \
+  -o -name 'guest.Dockerfile' -o -path 'backends/openvm/guest/README.md' \
   -o -name '*.txt' -o -name '*.sh' -o -name '*.py' \) -print0 \
   | LC_ALL=C sort -z | xargs -0 sha256sum >"$out/manifests/source.sha256"
 (

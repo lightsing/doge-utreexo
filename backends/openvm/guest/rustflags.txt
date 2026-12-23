@@ -1,0 +1,4 @@
+-Zlocation-detail=none
+-Cstrip=symbols
+-Clink-arg=--build-id=none
+-Clink-arg=-Tguest.ld

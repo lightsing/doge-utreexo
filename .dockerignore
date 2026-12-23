@@ -1,6 +1,8 @@
 **
 !Cargo.toml
 !Cargo.lock
+!LICENSE-APACHE
+!LICENSE-MIT
 !crates/
 !crates/**
 !fixtures/

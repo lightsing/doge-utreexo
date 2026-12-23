@@ -13,5 +13,5 @@ hex = "0.4"
 serde_json = "1"
 
 [dev-dependencies]
-planchet-consensus = { git = "https://github.com/DogeOS69/planchet.git", rev = "e7e341264764dbfe2b073f13588f06d514f07af5" }
+planchet-consensus = "=0.0.0-alpha.0"
 rustreexo = { version = "=0.7.0", default-features = false }

@@ -76,7 +76,9 @@ impl OpenVm {
                 .map_err(|error| error.to_string())?
         } else {
             let guest = Path::new(env!("CARGO_MANIFEST_DIR")).join("../guest");
-            sdk.build(Default::default(), guest, &None, None)?
+            let flags = std::fs::read_to_string(guest.join("rustflags.txt"))?;
+            let options = openvm_build::GuestOptions::default().with_rustc_flags(flags.lines());
+            sdk.build(options, guest, &None, None)?
         };
         let exe = sdk.convert_to_exe(elf)?;
         let prover = sdk.prover(exe.clone())?;

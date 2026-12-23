@@ -7,7 +7,8 @@ case "${1:-}" in
   openvm)
     unset OPENVM_SKIP_BUILD
     export OPENVM_BUILD_LOCKED=1
-    export OPENVM_RUST_TOOLCHAIN=nightly-2026-03-17
+    OPENVM_RUST_TOOLCHAIN=$(cat backends/openvm/guest/toolchain.txt)
+    export OPENVM_RUST_TOOLCHAIN
     export PATH="$HOME/.openvm/2.1.0/bin:$PATH"
     ;;
   sp1)

@@ -602,24 +602,27 @@ checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "planchet-consensus"
-version = "0.1.0"
-source = "git+https://github.com/DogeOS69/planchet.git?rev=e7e341264764dbfe2b073f13588f06d514f07af5#e7e341264764dbfe2b073f13588f06d514f07af5"
+version = "0.0.0-alpha.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "495ba8222391179378f0d41c3d68bc000449476bb7e1831f9acc71deafbf7d63"
 dependencies = [
  "planchet-primitives",
 ]
 
 [[package]]
 name = "planchet-crypto"
-version = "0.1.0"
-source = "git+https://github.com/DogeOS69/planchet.git?rev=e7e341264764dbfe2b073f13588f06d514f07af5#e7e341264764dbfe2b073f13588f06d514f07af5"
+version = "0.0.0-alpha.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "181f45a26142d66ad779a94072265d68c9c7a6d94129ccf26a353200cb110295"
 dependencies = [
  "sha2",
 ]
 
 [[package]]
 name = "planchet-primitives"
-version = "0.1.0"
-source = "git+https://github.com/DogeOS69/planchet.git?rev=e7e341264764dbfe2b073f13588f06d514f07af5#e7e341264764dbfe2b073f13588f06d514f07af5"
+version = "0.0.0-alpha.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0cf6166adf304331cea5b5538ce55fcc126d59cf1a8c9dd1148045efc9524207"
 dependencies = [
  "bs58",
  "digest",

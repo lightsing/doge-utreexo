@@ -60,7 +60,17 @@ Both Rust and `scripts/reference.py` reconstruct the same statement hash for blo
 
 ### 1. Reproducible build (Linux / Docker)
 
-To produce byte-identical guest ELFs and verification keys across machines, build with Linux/amd64 Docker Buildx:
+To reproduce the OpenVM guest alone, run the following with Linux/amd64 Docker Buildx.
+
+```sh
+scripts/docker-build.sh --guest artifacts/openvm
+```
+
+This exports `guest/openvm.elf`, `guest/source.tar.gz` and `SHA256SUMS` without compiling a host.
+See the [guest build instructions](backends/openvm/guest/README.md) to rebuild from the source archive or derive the VK.
+Existing Guest v1 proofs require the v1 identity. Keep the original key when verifying that archive.
+
+For the full release including the hosts and verification key, run
 
 ```sh
 scripts/docker-build.sh artifacts/release
@@ -68,7 +78,7 @@ scripts/docker-build.sh artifacts/release
 
 Outputs under `artifacts/release/`:
 - `bin/`: `doge-utreexo`, `doge-openvm`, `doge-sp1`
-- `guest/`: `openvm.elf`, `sp1.elf`
+- `guest/`: `openvm.elf`, `source.tar.gz` (OpenVM), `sp1.elf`
 - `keys/openvm.vk`: OpenVM offline verification key
 - `SHA256SUMS`: digests for every output (two clean builds into separate folders should produce identical `SHA256SUMS`)
 

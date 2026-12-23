@@ -10,6 +10,7 @@ bitcode = { version = "0.6", features = ["serde"] }
 hex = "0.4"
 doge-utreexo-driver = { path = "../../../crates/driver" }
 doge-utreexo-core = { path = "../../../crates/core" }
+openvm-build = { git = "https://github.com/openvm-org/openvm.git", tag = "v2.1.0" }
 openvm-sdk = { git = "https://github.com/openvm-org/openvm.git", tag = "v2.1.0" }
 openvm-transpiler = { git = "https://github.com/openvm-org/openvm.git", tag = "v2.1.0" }
 openvm-sdk-config = { git = "https://github.com/openvm-org/openvm.git", tag = "v2.1.0" }
