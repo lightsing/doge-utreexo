@@ -156,6 +156,23 @@ unset DOGE_RPC_USER DOGE_RPC_PASSWORD
 - After an interruption, if `target/rpc-input/count` exists, run `doge-openvm --archive target/rpc-tree prove mainnet target/rpc-input target/rpc-bip34`. Otherwise repeat the RPC command with a fresh input directory and the same archive. This replays RPC from genesis and reuses verified archive nodes. The final output path must be new.
 - To extend, add `--after H --prefix PREFIX_DIR` and reuse an archive covering the prefix. The default in-memory producer still reads earlier blocks to rebuild the forest but only writes witnesses above H. For a two-block smoke test use `pair`, `--archive-every 1` and separate directories.
 
+### 6. Archive the forest and query historical membership proofs
+
+Build the CLI with `history` (requires a C compiler and libclang). Pass `--forest-db DIR` to `prepare`, `prepare-rpc` or a fixture command. Start with a fresh directory. Each block commits the forest changes, current UTXOs and chain head in one MDBX transaction. Omitting the flag keeps the in-memory producer.
+
+```sh
+cargo build --locked -p doge-utreexo --features history
+target/debug/doge-utreexo demo target/first-db --forest-db target/forest
+target/debug/doge-utreexo spend target/rest-db --forest-db target/forest --after 1
+target/debug/doge-utreexo forest-proof target/forest 1
+target/debug/doge-utreexo forest-proof target/forest 2 \
+  a993a2f7dda490d37a9628b2e76dab385e54071ea08dad7050c12425c48067c0
+```
+
+`forest-proof DIR H [LEAF_HASH ...]` reads the state after block H. Without leaves it returns the block hash, cumulative leaf count and roots. Supply one or more hex-encoded 32-byte leaf hashes to generate and check a Utreexo membership proof. The JSON includes `targets` and `siblings`. The example proves the only leaf of block 1 at height 2. For independent verification, compare the roots and leaf count with a trusted checkpoint or verified receipt.
+
+To extend a database, set `--after H` to its exact head. The chain parameters and the block hash at H must match. RPC fetches from H to check the boundary. File input skips the earlier records. The database can advance ahead of witness files and ZK proofs. Joining still requires a prefix proof through H. Each database tracks one append-only chain. Use a new directory for a fork.
+
 ## Checkpoint selectors
 
 Use the same selector across witness preparation, proving, and verification:

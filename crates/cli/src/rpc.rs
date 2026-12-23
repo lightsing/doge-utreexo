@@ -171,7 +171,7 @@ pub(super) struct Blocks {
 }
 
 impl Blocks {
-    pub fn new(profile: Profile, batch: u32, parallel: u32) -> Res<Self> {
+    pub fn new(profile: Profile, start: u32, batch: u32, parallel: u32) -> Res<Self> {
         if !(1..=128).contains(&batch) || !(1..=8).contains(&parallel) {
             return Err("expected --rpc-batch 1..128 and --rpc-workers 1..8".into());
         }
@@ -183,11 +183,11 @@ impl Blocks {
         // Round-robin lanes and rendezvous channels bound memory even when
         // the first group is slow. Closing the receivers stops prefetch.
         let mut workers = Vec::new();
-        for lane in 0..parallel.min((end / batch).saturating_add(1)) {
+        for lane in 0..parallel.min(((end - start) / batch).saturating_add(1)) {
             let (tx, rx) = mpsc::sync_channel(0);
             let client = client.clone();
             thread::spawn(move || {
-                for first in (lane * batch..=end).step_by((parallel * batch) as usize) {
+                for first in (start + lane * batch..=end).step_by((parallel * batch) as usize) {
                     let last = end.min(first.saturating_add(batch - 1));
                     let result = client
                         .fetch(first, last)

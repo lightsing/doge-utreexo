@@ -156,6 +156,23 @@ unset DOGE_RPC_USER DOGE_RPC_PASSWORD
 - 中断后，若已有 `target/rpc-input/count`，直接执行 `doge-openvm --archive target/rpc-tree prove mainnet target/rpc-input target/rpc-bip34`。若没有 `count`，用新的输入目录和相同归档重新运行，RPC 会从创世重新读取，已验证的归档节点可复用。最终输出路径须不存在。
 - 扩展时加 `--after H --prefix PREFIX_DIR`，使用覆盖该前缀的原归档。默认内存模式仍需读取早期区块重建森林，但只输出 H 之后的 witness。用 `pair` 和 `--archive-every 1` 可以先做两块的小规模测试，请为测试使用独立目录。
 
+### 6. 按区块保存森林并查询历史成员证明
+
+编译 CLI 时启用 `history`（需要 C 编译器和 libclang），再给 `prepare`、`prepare-rpc` 或内置样本命令加 `--forest-db DIR`。首次使用请指定新目录。每个区块的森林变更、当前 UTXO 和链头在同一个 MDBX 事务中提交。省略这个参数时仍使用内存模式。
+
+```sh
+cargo build --locked -p doge-utreexo --features history
+target/debug/doge-utreexo demo target/first-db --forest-db target/forest
+target/debug/doge-utreexo spend target/rest-db --forest-db target/forest --after 1
+target/debug/doge-utreexo forest-proof target/forest 1
+target/debug/doge-utreexo forest-proof target/forest 2 \
+  a993a2f7dda490d37a9628b2e76dab385e54071ea08dad7050c12425c48067c0
+```
+
+`forest-proof DIR H [LEAF_HASH ...]` 查询第 H 块处理完的状态。不传叶子时返回区块哈希、累计叶子数和各棵树的根。传入一个或多个 32 字节十六进制叶子哈希时，还会生成并校验 Utreexo 成员证明，输出 JSON 中的 `targets` 和 `siblings`。示例使用第 1 块唯一的叶子查询第 2 块的证明。独立验证时请用可信检查点或已验证 receipt 核对根和累计叶子数。
+
+继续写入已有数据库时，`--after H` 必须等于数据库最新高度，链参数和该高度的区块哈希也必须匹配。RPC 会从 H 开始核对，文件模式会跳读前面的区块。数据库进度可能领先于落盘的 witness 和 ZK 证明，拼接仍需覆盖 H 的前缀证明。数据库只追加一条链，分叉请使用新目录。
+
 ## 常用检查点参数
 
 所有命令（准备、证明、验证）必须使用同一个检查点选择器：

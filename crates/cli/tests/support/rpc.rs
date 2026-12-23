@@ -309,3 +309,88 @@ fn truncated_stream_keeps_only_completed_leaves() -> Result<()> {
     assert_eq!(engine.attempts.get(), 1);
     Ok(())
 }
+
+#[cfg(feature = "history")]
+#[test]
+fn resume_forest_and_prove_spent_outputs() -> Result<()> {
+    use doge_utreexo_core::{changes, coin_leaf};
+    let tmp = Temp::new()?;
+    let db = tmp.0.join("forest");
+    tmp.prepare("prefix", "pair", &["--forest-db", db.to_str().unwrap()])?;
+    assert!(
+        tmp.prepare("wrong", "spend", &["--forest-db", db.to_str().unwrap()])
+            .is_err()
+    );
+    let flags = [
+        "--after",
+        "2",
+        "--archive-every",
+        "16",
+        "--blocks-per-proof",
+        "1",
+    ];
+    tmp.prepare("memory", "spend", &flags)?;
+    let out = serve(&tmp, "resume")?
+        .args([
+            "spend",
+            "input",
+            "--forest-db",
+            "forest",
+            "--rpc-batch",
+            "13",
+        ])
+        .args(flags)
+        .output()?;
+    assert!(out.status.success(), "{out:?}");
+    for f in fs::read_dir(tmp.0.join("memory"))? {
+        let f = f?;
+        assert_eq!(
+            fs::read(f.path())?,
+            fs::read(tmp.0.join("input").join(f.file_name()))?
+        );
+    }
+
+    // The three outputs spent by block 168 must all be provable at 167.
+    let w: Witness = decode(&fs::read(tmp.0.join("input/00000165.witness"))?)?;
+    let block = &w.blocks[0];
+    let delta = changes(&block.raw, 168, w.before.tip, w.chain.bip34_height)?;
+    let leaves = delta
+        .spends
+        .into_iter()
+        .zip(&block.spent)
+        .map(|(key, coin)| hex::encode(coin_leaf(key, coin.height, coin.coinbase, &coin.txout)))
+        .collect::<Vec<_>>();
+    assert_eq!(leaves.len(), 3);
+    let query = |height: &str, hashes: &[String]| {
+        Command::new(env!("CARGO_BIN_EXE_doge-utreexo"))
+            .arg("forest-proof")
+            .arg(&db)
+            .arg(height)
+            .args(hashes)
+            .output()
+    };
+    let result = query("167", &leaves)?;
+    assert!(result.status.success(), "{result:?}");
+    let proof: Value = serde_json::from_slice(&result.stdout)?;
+    assert_eq!(proof["tip"], hex::encode(w.before.tip));
+    assert_eq!(proof["num_leaves"], w.before.num_leaves);
+    assert_eq!(
+        proof["roots"],
+        json!(
+            w.before
+                .roots
+                .iter()
+                .map(|r| r.map(hex::encode))
+                .collect::<Vec<_>>()
+        )
+    );
+    assert_eq!(proof["targets"], json!(block.targets));
+    assert_eq!(
+        proof["siblings"],
+        json!(block.siblings.iter().map(hex::encode).collect::<Vec<_>>())
+    );
+    assert!(!query("168", &leaves)?.status.success());
+    assert!(!query("169", &[])?.status.success());
+    assert!(query("0", &[])?.status.success());
+    Ok(())
+}

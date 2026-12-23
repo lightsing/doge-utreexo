@@ -1,4 +1,6 @@
 //! Witness producer. Only the producer needs a full Utreexo forest.
+#[cfg(feature = "history")]
+mod history;
 mod pipeline;
 mod rpc;
 use doge_utreexo_core::{protocol::*, *};
@@ -18,10 +20,46 @@ struct Producer {
     coins: BTreeMap<Key, Coin>,
     forest: MemForest,
     state: State,
+    #[cfg(feature = "history")]
+    archive: Option<history::Archive>,
 }
 impl Producer {
+    fn new(chain: Chain, path: Option<&Path>, skip: u32) -> Res<Self> {
+        #[cfg(feature = "history")]
+        let (archive, state) = match path {
+            Some(dir) => {
+                let (db, state) = history::Archive::open(dir, chain, skip)
+                    .map_err(|e| e as Box<dyn std::error::Error>)?;
+                (Some(db), state)
+            }
+            None => (None, State::genesis(chain.genesis)),
+        };
+        #[cfg(not(feature = "history"))]
+        let state = {
+            let _ = skip;
+            if path.is_some() {
+                return Err("--forest-db requires --features history".into());
+            }
+            State::genesis(chain.genesis)
+        };
+        Ok(Self {
+            chain,
+            state,
+            coins: BTreeMap::new(),
+            forest: MemForest::new(),
+            #[cfg(feature = "history")]
+            archive,
+        })
+    }
+
     fn block(&mut self, raw: Vec<u8>) -> Res<(BlockWitness, u32)> {
         let raw = doge_utreexo::strip_auxpow(raw)?;
+        #[cfg(feature = "history")]
+        if let Some(db) = &self.archive {
+            return db
+                .block(self.chain, &mut self.state, raw)
+                .map_err(|e| e as _);
+        }
         let delta = changes(
             &raw,
             self.state.height + 1,
@@ -163,6 +201,7 @@ fn archive_block(source: &mut impl Read, h: u32) -> Res<Vec<u8>> {
 
 fn prepare(
     mut next: impl FnMut(u32) -> Res<Vec<u8>>,
+    mut host: Producer,
     profile: Profile,
     out: &Path,
     policy: BatchPolicy,
@@ -179,15 +218,10 @@ fn prepare(
         .max_bytes
         .or(policy.archive_every.map(|_| 30_000_000));
     let chain = profile.chain();
-    let mut host = Producer {
-        chain,
-        state: State::genesis(chain.genesis),
-        coins: BTreeMap::new(),
-        forest: MemForest::new(),
-    };
     let mut batch = Batch::new(chain, host.state.clone());
     let mut raw_bytes = 0usize;
-    for h in 0..=end {
+    let start = host.state.height;
+    for h in start..=end {
         // A failed setup or invalid prefix should also stop a long --after replay.
         if h.is_multiple_of(32)
             && let Some(p) = &mut prover
@@ -196,11 +230,14 @@ fn prepare(
         }
         let raw = next(h)?;
         let size = raw.len();
-        if h == 0 {
-            if display(double(&raw[..80])) != chain.genesis {
-                return Err("wrong genesis".into());
+        if h == start {
+            if display(double(&raw[..80])) != host.state.tip {
+                return Err("wrong genesis or forest checkpoint".into());
             }
             continue;
+        }
+        if h == end && display(double(&raw[..80])) != tip {
+            return Err("wrong terminal block hash".into());
         }
         // The block updates the forest before its serialized size is known.
         // Save the boundary state in case it starts a new batch.
@@ -252,6 +289,8 @@ fn prepare(
     // The GPU can still be many leaves behind at this point.
     drop(host.coins);
     drop(host.forest);
+    #[cfg(feature = "history")]
+    drop(host.archive);
     fs::write(out.join("count.part"), batch.chunk.to_string())?;
     fs::rename(out.join("count.part"), out.join("count"))?;
     if let Some(mut p) = prover {
@@ -271,9 +310,20 @@ fn prepare(
 
 fn main() -> Res<()> {
     let args = env::args().skip(1).collect::<Vec<_>>();
+    if let [cmd, dir, height, hashes @ ..] = args.as_slice()
+        && cmd == "forest-proof"
+    {
+        #[cfg(feature = "history")]
+        return history::proof(Path::new(dir), height.parse()?, hashes).map_err(|e| e as _);
+        #[cfg(not(feature = "history"))]
+        {
+            let _ = (dir, height, hashes);
+            return Err("forest-proof requires --features history".into());
+        }
+    }
     const USAGE: &str = "usage: [prepare ARCHIVE | prepare-rpc] PROFILE NEW_DIR \
         [--blocks-per-proof N] [--archive-every N] [--max-witness-mb MB | --max-witness-bytes B] \
-        [--after HEIGHT] [--rpc-batch N] [--rpc-workers N] \
+        [--after HEIGHT] [--forest-db DIR] [--rpc-batch N] [--rpc-workers N] \
         [--prove BIN --archive DIR --output NEW_DIR [--prefix DIR]]";
     let (rpc, file, name, dir, rest) = match args.as_slice() {
         [cmd, file, name, out, rest @ ..] if cmd == "prepare" => {
@@ -288,6 +338,7 @@ fn main() -> Res<()> {
     let profile = Profile::from_name(name)?;
     let mut batch = BatchPolicy::default();
     let mut after = None;
+    let mut forest_db = None;
     let mut pipeline = pipeline::Options::default();
     let mut rpc_batch = None;
     let mut workers = None;
@@ -308,6 +359,9 @@ fn main() -> Res<()> {
             }
             [flag, n] if flag == "--max-witness-bytes" && batch.max_bytes.is_none() => {
                 batch.max_bytes = Some(n.parse()?)
+            }
+            [flag, v] if flag == "--forest-db" && forest_db.is_none() => {
+                forest_db = Some(Path::new(v))
             }
             [flag, n] if flag == "--after" && after.is_none() => after = Some(n.parse()?),
             [flag, n] if rpc && flag == "--rpc-batch" && rpc_batch.is_none() => {
@@ -339,14 +393,28 @@ fn main() -> Res<()> {
     if batch.archive_every.is_some_and(|n| !n.is_power_of_two()) {
         return Err("--archive-every must be a positive power of two".into());
     }
+    if dir.try_exists()? || forest_db == Some(dir) {
+        return Err("use a new input directory distinct from the forest database".into());
+    }
     if rpc {
-        if dir.try_exists()? {
-            return Err("input directory already exists".into());
-        }
         batch.archive_every.get_or_insert(1024);
         let cmd = pipeline.command(name, dir, skip)?;
-        let mut blocks = rpc::Blocks::new(profile, rpc_batch.unwrap_or(32), workers.unwrap_or(3))?;
-        prepare(|_| blocks.block(), profile, dir, batch, skip, cmd)
+        if forest_db.is_some()
+            && [pipeline.archive, pipeline.output, pipeline.prefix]
+                .into_iter()
+                .flatten()
+                .any(|path| Some(Path::new(path)) == forest_db)
+        {
+            return Err("use a separate forest database directory".into());
+        }
+        let host = Producer::new(profile.chain(), forest_db, skip)?;
+        let mut blocks = rpc::Blocks::new(
+            profile,
+            host.state.height,
+            rpc_batch.unwrap_or(32),
+            workers.unwrap_or(3),
+        )?;
+        prepare(|_| blocks.block(), host, profile, dir, batch, skip, cmd)
     } else {
         let mut source: Box<dyn Read> = if let Some(file) = file {
             Box::new(BufReader::new(fs::File::open(file)?))
@@ -358,8 +426,13 @@ fn main() -> Res<()> {
                 "../../../fixtures/mainnet-0-168.bin"
             )))
         };
+        let host = Producer::new(profile.chain(), forest_db, skip)?;
+        for h in 0..host.state.height {
+            archive_block(&mut source, h)?;
+        }
         prepare(
             |h| archive_block(&mut source, h),
+            host,
             profile,
             dir,
             batch,
