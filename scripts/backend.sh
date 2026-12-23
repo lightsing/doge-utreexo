@@ -21,6 +21,8 @@ case "${1:-}" in
        scripts/backend.sh openvm|sp1 [--json FILE] verify|check|verify-archive PROFILE DIR
        scripts/backend.sh openvm|sp1 join-archive PROFILE DIR NEW_DIR
        scripts/backend.sh openvm export-vk NEW_FILE
+       scripts/backend.sh openvm prove-leaf INPUT NEW_DIR
+       scripts/backend.sh openvm --trusted-vk FILE SHA256 --archive DIR accept-leaf INPUT FIRST COUNT START PROOF
        scripts/backend.sh openvm --trusted-vk FILE SHA256 verify|check|verify-archive ...' >&2
      exit 2;;
 esac

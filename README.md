@@ -212,6 +212,24 @@ doge-openvm verify "$height@$hash" target/history
 
 After interruption, rerun with the same archive and a fresh output path. Completed nodes are verified and reused. An unfinished leaf is recomputed. Use only one of `--progress` and `--archive`. For extension, prepare the suffix with the same N and `--after H`, then run `doge-openvm --archive DIR extend TARGET PREFIX INPUT NEW_OUT`. The archive must cover the existing prefix. Earlier partial tips are retained. Conflicting entries fail, so use a separate archive for each fork.
 
+### Prove locally and dispatch work over SSH
+
+Leave the streaming prover in step 5 running. Once it creates `target/rpc-tree/index.json`, start one dispatcher on the same machine. It needs Python 3.10+, OpenSSH, the current OpenVM host and the pinned VK. An empty worker list leaves all proving on the local GPU.
+
+```sh
+touch target/workers
+python3 scripts/dispatch.py master \
+  --inputs target/rpc-input --archive target/rpc-tree \
+  --host "$(command -v doge-openvm)" --workers target/workers \
+  --vk "$RELEASE/keys/openvm.vk" --pin "$pin"
+```
+
+On each worker install Python 3.10+ and place `scripts/dispatch.py`, the CUDA build of `doge-openvm` and the same frozen `openvm.elf` under `/work/`. The dispatcher invokes `python3 /work/dispatch.py worker` over SSH. Configure a dedicated SSH identity for each alias on the master and verify host keys in advance. Use `--ssh-config FILE` to select a separate OpenSSH configuration.
+
+Add one alias per GPU to `target/workers`, one per line. The dispatcher reloads it every three seconds. Removing an alias lets its current job finish. Each job sends just the witnesses and receipts for one complete, aligned leaf. Workers need neither RPC access nor a forest database. The master reconstructs the receipt locally, verifies the returned proof using the pinned key and installs the pair atomically.
+
+`--lead 4` reserves the first four missing leaves for local work. Failed jobs can be reassigned after a disconnect or timeout (`--timeout 3600` in seconds). The local prover keeps moving, proves any gaps, handles partial leaves and joins the tree in order. For publishing, use the contiguous prefix with all required parents and run `verify-archive` at that checkpoint. Workers can finish later intervals first.
+
 ## Project layout
 
 | Path | Role |

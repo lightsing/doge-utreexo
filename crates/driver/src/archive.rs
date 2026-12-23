@@ -68,10 +68,17 @@ impl<'a> Archive<'a> {
         Ok(Some(node))
     }
 
-    fn store(&self, node: &Node) -> Result<()> {
+    fn store(&self, engine: &impl Engine, node: &Node) -> Result<()> {
         let r = &node.receipt;
         let path = self.path(r.before.height, r.after.height);
-        write_node(&path, node)?;
+        if let Err(err) = write_node(&path, node) {
+            // A remote result and the local prover can finish the same leaf.
+            // Never replace a winner or accept a different state transition.
+            if self.cached(engine, r)?.is_some() {
+                return Ok(());
+            }
+            return Err(err);
+        }
         println!("archived={}", path.display());
         Ok(())
     }
@@ -113,7 +120,7 @@ impl<'a> Archive<'a> {
                 Some(saved) => saved,
                 None => {
                     let parent = join(engine, pair)?;
-                    self.store(&parent)?;
+                    self.store(engine, &parent)?;
                     parent
                 }
             };
@@ -164,6 +171,93 @@ pub(super) fn query(
 pub(super) enum Batches<'a> {
     Complete(u32),
     Stream(&'a mut dyn Read),
+}
+
+fn batch_receipt(receipts: &[Receipt]) -> Result<Receipt> {
+    match receipts {
+        [only] => Ok(only.clone()),
+        _ => Ok(Receipt::join(receipts)?),
+    }
+}
+
+fn prove_batches(
+    engine: &mut impl Engine,
+    inputs: &Path,
+    first: u32,
+    receipts: Vec<Receipt>,
+    tail: Option<Node>,
+    expected: &Receipt,
+) -> Result<Node> {
+    let mut batches = receipts.into_iter().skip(usize::from(tail.is_some()));
+    let leaf = ordered_tree(
+        engine,
+        batches.len().try_into()?,
+        vec![],
+        tail,
+        |engine, j| prove_input(engine, inputs, first + j, batches.next().unwrap()),
+        join,
+        |_, _| Ok(()),
+    )?;
+    if leaf.receipt != *expected {
+        return Err("logical leaf receipt mismatch".into());
+    }
+    Ok(leaf)
+}
+
+// Independent jobs cover one complete aligned leaf. Its starting state need
+// not be genesis. The coordinator supplies its own batch receipts on import.
+fn leaf_inputs(inputs: &Path, first: u32, count: u32) -> Result<(Vec<Receipt>, Receipt)> {
+    let width: u32 = fs::read_to_string(inputs.join("archive-every"))?
+        .trim()
+        .parse()?;
+    if !width.is_power_of_two() || count == 0 || count > width {
+        return Err("invalid leaf width or batch count".into());
+    }
+    let end = first.checked_add(count).ok_or("batch index overflow")?;
+    let mut receipts = Vec::new();
+    for i in first..end {
+        let receipt = input_receipt(inputs, i)?;
+        receipt.check_range()?;
+        receipts.push(receipt);
+    }
+    let expected = batch_receipt(&receipts)?;
+    if !expected.before.height.is_multiple_of(width)
+        || expected.before.height.checked_add(width) != Some(expected.after.height)
+    {
+        return Err("expected one complete aligned leaf".into());
+    }
+    Ok((receipts, expected))
+}
+
+pub(super) fn prove_leaf(engine: &mut impl Engine, inputs: &Path, dest: &Path) -> Result<()> {
+    if dest.try_exists()? {
+        return Err("output already exists".into());
+    }
+    let count = fs::read_to_string(inputs.join("count"))?.trim().parse()?;
+    let (receipts, expected) = leaf_inputs(inputs, 0, count)?;
+    let leaf = prove_batches(engine, inputs, 0, receipts, None, &expected)?;
+    write_node(dest, &leaf)
+}
+
+pub(super) fn accept_leaf(
+    engine: &impl Engine,
+    tree: &Path,
+    inputs: &Path,
+    first: u32,
+    count: u32,
+    start: u32,
+    file: &Path,
+) -> Result<()> {
+    let (_, receipt) = leaf_inputs(inputs, first, count)?;
+    let archive = Archive::open(tree, receipt.chain, engine.program(), None)?;
+    if receipt.before.height != start
+        || start.checked_add(archive.width) != Some(receipt.after.height)
+    {
+        return Err("unexpected worker interval".into());
+    }
+    let proof = bounded(file, 4 * 1024 * 1024)?;
+    engine.verify(&proof, receipt.seal(engine.program()))?;
+    archive.store(engine, &Node { receipt, proof })
 }
 
 pub(super) fn reduce(
@@ -251,28 +345,12 @@ pub(super) fn reduce(
         {
             return Err("wrong final batch count or tip".into());
         }
-        let expected = if receipts.len() == 1 {
-            receipts[0].clone()
-        } else {
-            Receipt::join(&receipts)?
-        };
+        let expected = batch_receipt(&receipts)?;
         let leaf = match archive.cached(engine, &expected)? {
             Some(saved) => saved,
             None => {
-                let mut batches = receipts.into_iter().skip(usize::from(tail.is_some()));
-                let leaf = ordered_tree(
-                    engine,
-                    i - start,
-                    vec![],
-                    tail,
-                    |engine, j| prove_input(engine, inputs, start + j, batches.next().unwrap()),
-                    join,
-                    |_, _| Ok(()),
-                )?;
-                if leaf.receipt != expected {
-                    return Err("logical leaf receipt mismatch".into());
-                }
-                archive.store(&leaf)?;
+                let leaf = prove_batches(engine, inputs, start, receipts, tail, &expected)?;
+                archive.store(engine, &leaf)?;
                 leaf
             }
         };

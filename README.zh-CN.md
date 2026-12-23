@@ -212,6 +212,24 @@ doge-openvm verify "$height@$hash" target/history
 
 中断后用同一归档和新输出目录重新运行，Host 会验证并复用已落盘的节点。未完成的叶子需要重算。不要同时使用 `--progress`。扩展时用相同的 N 和 `--after H` 准备后续输入，执行 `doge-openvm --archive DIR extend TARGET PREFIX INPUT NEW_OUT`。归档须能还原原前缀。旧尾部会保留，在同一高度遇到冲突时会报错，请为不同分叉使用独立归档。
 
+### 主机一边证明，一边通过 SSH 派发任务
+
+保持第 5 步的流式证明运行。生成 `target/rpc-tree/index.json` 后，在同一台主机上启动一个调度进程。主机需要 Python 3.10 以上版本、OpenSSH、当前版本的 OpenVM Host 和已固定指纹的 VK。worker 列表为空时，主机 GPU 独自完成全部证明。
+
+```sh
+touch target/workers
+python3 scripts/dispatch.py master \
+  --inputs target/rpc-input --archive target/rpc-tree \
+  --host "$(command -v doge-openvm)" --workers target/workers \
+  --vk "$RELEASE/keys/openvm.vk" --pin "$pin"
+```
+
+每台 worker 需要 Python 3.10 以上版本，在 `/work/` 下放置 `scripts/dispatch.py`、CUDA 版 `doge-openvm` 和同一份冻结的 `openvm.elf`。主机通过 SSH 执行 `python3 /work/dispatch.py worker`。在主机上为各别名配置专用 SSH 密钥并预先核对主机指纹，可通过 `--ssh-config FILE` 指定独立的 OpenSSH 配置。
+
+在 `target/workers` 中每行填一个 SSH 别名，每块 GPU 对应一个别名。调度器每三秒重读一次，移除别名后允许在途任务完成。每次只发送一个对齐的完整叶子所需的 witness 和 receipt，worker 无需访问 RPC 或森林数据库。主机根据本地输入重建 receipt，用固定 VK 验证返回的 proof，验收通过后将两者一起原子写入归档。
+
+默认 `--lead 4` 会给主机预留最前面的四个待证叶子。断线或超时后任务可重新分配，默认 `--timeout 3600` 秒。主机始终继续证明，自动补缺，处理不满一个叶子的区间，并按顺序合并二叉树。worker 可能先完成后面的区间，对外发布时只取叶子和对应父节点都已齐备的连续前缀，在该检查点运行 `verify-archive`。
+
 ## 目录结构
 
 | 目录 | 作用 |

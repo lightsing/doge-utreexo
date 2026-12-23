@@ -385,6 +385,22 @@ pub fn run_with_args<E: Engine>(
         _ => (None, args),
     };
     let (progress, archive, args) = match args {
+        [cmd, inputs, dest] if cmd == "prove-leaf" => {
+            return archive::prove_leaf(&mut setup(true)?, Path::new(inputs), Path::new(dest));
+        }
+        [flag, dir, cmd, inputs, first, count, start, file]
+            if flag == "--archive" && cmd == "accept-leaf" =>
+        {
+            return archive::accept_leaf(
+                &setup(false)?,
+                Path::new(dir),
+                Path::new(inputs),
+                first.parse()?,
+                count.parse()?,
+                start.parse()?,
+                Path::new(file),
+            );
+        }
         [flag, path, cmd, ..] if flag == "--progress" && cmd == "prove" => {
             (Some(Path::new(path)), None, &args[2..])
         }
@@ -419,7 +435,8 @@ pub fn run_with_args<E: Engine>(
     };
     const USAGE: &str = "usage: [--progress DIR | --archive DIR] prove TARGET INPUT OUTPUT | \
         [--archive DIR] extend TARGET PREFIX INPUT OUTPUT | [--json FILE] verify|check TARGET OUTPUT | \
-        [--json FILE] verify-archive TARGET DIR | join-archive TARGET DIR OUTPUT";
+        [--json FILE] verify-archive TARGET DIR | join-archive TARGET DIR OUTPUT | \
+        prove-leaf INPUT OUTPUT | --archive DIR accept-leaf INPUT FIRST COUNT START PROOF";
     let (cmd, name, input, prior, dest) = match args {
         [cmd, name, dir] if matches!(cmd.as_str(), "verify" | "check") => {
             (cmd, name, None, None, dir)

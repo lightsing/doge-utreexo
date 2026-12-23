@@ -46,7 +46,8 @@ impl Temp {
         run_with_args(&args, |proving| {
             assert_eq!(
                 proving,
-                args[0] == "--archive" || args[0] == "prove" || args[0] == "join-archive"
+                matches!(args[0].as_str(), "prove" | "prove-leaf" | "join-archive")
+                    || (args[0] == "--archive" && args[2] != "accept-leaf")
             );
             Ok(engine)
         })
@@ -107,6 +108,100 @@ impl Engine for &Native {
 
 fn receipt(dir: &Path) -> Result<Receipt> {
     decode_receipt_json(&fs::read(dir.join("final.receipt.json"))?)
+}
+
+#[test]
+fn remote_leaf_is_bound_to_local_batches_and_reused_in_order() -> Result<()> {
+    let tmp = Temp::new()?;
+    tmp.prepare(
+        "in",
+        "spend",
+        &["--archive-every", "4", "--blocks-per-proof", "2"],
+    )?;
+    let cmd = ["--archive", "@tree", "prove", "spend", "@in", "@out"];
+    let interrupted = Native {
+        fail_at: Some(1),
+        ..Native::default()
+    };
+    assert!(tmp.run(&interrupted, &cmd).is_err());
+    let inputs = tmp.0.join("in");
+    let job = tmp.0.join("job");
+    fs::create_dir(&job)?;
+    fs::write(job.join("archive-every"), "4")?;
+    fs::write(job.join("count"), "2")?;
+    // The worker receives only the second leaf, renumbered from zero.
+    for i in 0..2 {
+        for ext in ["witness", "receipt.json"] {
+            let n = i + 2;
+            fs::copy(
+                inputs.join(format!("{n:08}.{ext}")),
+                job.join(format!("{i:08}.{ext}")),
+            )?;
+        }
+    }
+    let worker = Native::default();
+    tmp.run(&worker, &["prove-leaf", "@job", "@remote"])?;
+    assert_eq!((worker.attempts.get(), worker.joins.get()), (2, 1));
+    let r = receipt(&tmp.0.join("remote"))?;
+    assert_eq!((r.before.height, r.after.height), (4, 8));
+    assert!(tmp.run(&worker, &["verify", "spend", "@remote"]).is_err());
+    let main = Native::default();
+    let accept = [
+        "--archive",
+        "@tree",
+        "accept-leaf",
+        "@in",
+        "2",
+        "2",
+        "4",
+        "@remote/final.proof",
+    ];
+    let path = tmp.0.join("tree/0000000004-0000000008");
+    let other = Native {
+        version: 1,
+        ..Native::default()
+    };
+    assert!(tmp.run(&other, &accept).is_err());
+    for (first, count, start) in [
+        ("0", "2", "0"),
+        ("2", "2", "8"),
+        ("1", "2", "2"),
+        ("2", "1", "4"),
+        ("2", "0", "4"),
+        ("4294967295", "2", "4"),
+    ] {
+        let mut bad = accept;
+        bad[4..7].copy_from_slice(&[first, count, start]);
+        assert!(tmp.run(&main, &bad).is_err());
+    }
+    let proof = tmp.0.join("remote/final.proof");
+    let bytes = fs::read(&proof)?;
+    fs::write(&proof, b"bad")?;
+    assert!(tmp.run(&main, &accept).is_err());
+    assert!(!path.exists());
+    fs::write(&proof, &bytes)?;
+    fs::remove_file(tmp.0.join("remote/final.receipt.json"))?;
+    tmp.run(&main, &accept)?;
+    tmp.run(&main, &accept)?;
+    assert_eq!(receipt(&path)?, r);
+    fs::write(path.join("final.proof"), b"bad")?;
+    assert!(tmp.run(&main, &accept).is_err());
+    assert_eq!(fs::read(path.join("final.proof"))?, b"bad");
+    fs::write(path.join("final.proof"), bytes)?;
+    // The local GPU can catch up without needing either remote witness again.
+    for i in 2..4 {
+        fs::remove_file(inputs.join(format!("{i:08}.witness")))?;
+    }
+    tmp.run(&main, &cmd)?;
+    assert_eq!(main.attempts.get(), 168 / 2 - 2);
+    tmp.run(&main, &["verify-archive", "spend", "@tree"])?;
+    fs::write(job.join("count"), "1")?;
+    assert!(
+        tmp.run(&worker, &["prove-leaf", "@job", "@partial"])
+            .is_err()
+    );
+    assert!(!tmp.0.join("partial").exists());
+    Ok(())
 }
 
 #[test]
