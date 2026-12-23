@@ -133,6 +133,29 @@ doge-utreexo prepare target/mainnet.bin mainnet target/mainnet-input
 
 如需其他高度，给 `scripts/core_blocks.py` 传 `--height H --tip HASH`，后续命令用 `H@HASH` 即可。
 
+### 5. 从 RPC 边生成 witness 边证明
+
+使用当前源码构建 CLI 和证明端，沿用上面的 `DOGE_OPENVM_ELF`。使用 GPU 时，请为 `--prove` 指定支持新流式命令的 CUDA 版 Host。把示例地址换成能提供历史原始区块和批量请求的 Dogecoin Core RPC。远程连接需要 HTTPS，回环地址可用 HTTP。需要 Basic Auth 时通过环境变量传入凭据，匿名节点可省略凭据。CLI 不会把这三个 RPC 变量传给证明子进程。
+
+```bash
+export DOGE_RPC_URL="https://example.org/"
+read -r -p 'RPC user > ' DOGE_RPC_USER
+read -r -s -p 'RPC password > ' DOGE_RPC_PASSWORD
+echo
+export DOGE_RPC_USER DOGE_RPC_PASSWORD
+mkdir -p target
+doge-utreexo prepare-rpc mainnet target/rpc-input \
+  --rpc-batch 32 --rpc-workers 3 \
+  --archive-every 1024 --max-witness-mb 30 \
+  --prove doge-openvm --archive target/rpc-tree --output target/rpc-bip34
+unset DOGE_RPC_USER DOGE_RPC_PASSWORD
+```
+
+- 只准备输入时省略最后一行的 `--prove`、`--archive` 和 `--output`。示例中的四个数字均为默认值。每组先批量调用 `getblockhash`，再调用 `getblock(hash, 0)`。`--rpc-batch` 支持 1 到 128，`--rpc-workers` 支持 1 到 8。单次响应上限为 64 MiB，超限时调小批量。遇到 HTTP 429、5xx、超时或网络 I/O 错误，最多重试三次。
+- CLI 先核对创世和目标哈希，再并发预取并按高度更新森林。每完成一个逻辑叶子，就通过管道通知同一个证明进程。它可以在下一段输入还没准备好时开始证明。最后一段还要核对目标哈希并写好 `count`。输入文件保留在磁盘上，需留足全量 witness 空间。
+- 中断后，若已有 `target/rpc-input/count`，直接执行 `doge-openvm --archive target/rpc-tree prove mainnet target/rpc-input target/rpc-bip34`。若没有 `count`，用新的输入目录和相同归档重新运行，RPC 会从创世重新读取，已验证的归档节点可复用。最终输出路径须不存在。
+- 扩展时加 `--after H --prefix PREFIX_DIR`，使用覆盖该前缀的原归档。默认内存模式仍需读取早期区块重建森林，但只输出 H 之后的 witness。用 `pair` 和 `--archive-every 1` 可以先做两块的小规模测试，请为测试使用独立目录。
+
 ## 常用检查点参数
 
 所有命令（准备、证明、验证）必须使用同一个检查点选择器：
@@ -140,11 +163,37 @@ doge-utreexo prepare target/mainnet.bin mainnet target/mainnet-input
 | 参数 | 含义 |
 | --- | --- |
 | `demo` / `pair` / `nested` / `spend` | 内置样例里的高度 `1` / `2` / `4` / `168` |
-| `mainnet` | 主网 BIP34 激活高度 `1,034,383`（需配合外部区块归档） |
+| `mainnet` | 主网 BIP34 激活高度 `1,034,383`（需配合区块归档或 RPC） |
 | `HEIGHT@HASH` | 主网任意高度与块哈希（展示序 64 位十六进制） |
 | `GENESIS:BIP34_HEIGHT/HEIGHT@HASH` | 自定义链（创世块哈希、BIP34 高度、目标高度与块哈希） |
 
-默认每批最多 128 块或 64 KB 原始区块数据，可用 `--blocks-per-proof N` 覆盖。大块时期在 OpenVM 上建议控制单批 witness 不超过 ~30 MB，避免撞上 guest 的 bump 内存上限。
+## 动态分批与二叉树归档
+
+用当前源码构建 CLI 和 Host，OpenVM 可沿用已发布的 Guest v1 ELF 和可信 VK。下面沿用上文的 `RELEASE`、`DOGE_OPENVM_ELF`、`pin` 和主网区块文件。
+
+```sh
+doge-utreexo prepare target/mainnet.bin mainnet target/tree-input \
+  --archive-every 1024 --max-witness-mb 30
+doge-openvm --archive target/tree prove mainnet target/tree-input target/bip34
+doge-openvm --trusted-vk "$RELEASE/keys/openvm.vk" "$pin" \
+  --json target/bip34.json verify-archive mainnet target/tree
+```
+
+- `--archive-every N` 按从创世块开始的高度对齐，N 必须是正的二次幂。每个逻辑叶子最多覆盖 N 块，内部可以有多个实际证明批次。批次不会跨过叶子边界。只有证明时加上 `--archive DIR` 才保存归档。未记录 N 的旧输入按 1,024 块检查，跨界时需重新准备输入。
+- 启用 `--archive-every` 后，默认每批编码后的 `.witness` 最多 30,000,000 字节。可以单独指定 `--max-witness-mb` 或 `--max-witness-bytes` 开启动态分批，再用 `--blocks-per-proof` 限制块数。单块超限会报出高度。未启用动态分批时，保留默认的 128 块或 64 KiB 原始区块数据切批规则。
+- 字节上限不能保证 Guest 一定有足够内存。OpenVM 多块任务以代码 1 退出时，Host 会重放两半，核对合并后的收据承诺，再二分重试。单块、Join 和验证失败不会触发重试。
+
+归档用 `index.json` 固定链、程序和叶子宽度。每个叶子、完整的二叉子树以及末尾不足 N 块的区间各保存一份 `final.proof` 和 `final.receipt.json`。例如 `0000001024-0000002048` 覆盖第 1,025 至 2,048 块。归档不保存 witness 和叶子内部的批次证明。
+
+查询时自行提供可信的 `height` 和 `hash`。所有完整叶子边界和曾作为目标保存的尾部高度都可查询。其他高度需要补证最后一段。例如查询高度 7,168 时，验证器依次读取覆盖 4,096、2,048、1,024 块的三份证明，核对所有相邻状态和最终锚点。`verify-archive` 无需生成证明。下游要求单份 proof 时用 `join-archive`，已有单一节点时直接复用。
+
+```sh
+doge-openvm verify-archive "$height@$hash" target/tree
+doge-openvm join-archive "$height@$hash" target/tree target/history
+doge-openvm verify "$height@$hash" target/history
+```
+
+中断后用同一归档和新输出目录重新运行，Host 会验证并复用已落盘的节点。未完成的叶子需要重算。不要同时使用 `--progress`。扩展时用相同的 N 和 `--after H` 准备后续输入，执行 `doge-openvm --archive DIR extend TARGET PREFIX INPUT NEW_OUT`。归档须能还原原前缀。旧尾部会保留，在同一高度遇到冲突时会报错，请为不同分叉使用独立归档。
 
 ## 目录结构
 

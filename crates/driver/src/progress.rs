@@ -101,8 +101,16 @@ mod tests {
         fn program(&self) -> Program {
             Program::Sp1([42; 8])
         }
-        fn prove(&mut self, _: Vec<u8>, _: Vec<Vec<u8>>) -> Result<Vec<u8>> {
-            unreachable!()
+        fn prove(&mut self, input: Vec<u8>, children: Vec<Vec<u8>>) -> Result<Vec<u8>> {
+            let request: Request = decode(&input)?;
+            let mut proofs = children.into_iter();
+            let seal = request.evaluate(|program, seal| {
+                assert_eq!(program, self.program());
+                assert_eq!(proofs.next().unwrap(), seal);
+                Ok(())
+            })?;
+            assert!(proofs.next().is_none());
+            Ok(seal.to_vec())
         }
         fn verify(&self, proof: &[u8], seal: Hash) -> Result<()> {
             if proof != seal {
@@ -166,6 +174,32 @@ mod tests {
     }
 
     #[test]
+    fn extension_includes_prefix_in_final_join() -> Result<()> {
+        let mut spans = Vec::new();
+        let root = ordered_tree(
+            &mut TestVerifier,
+            7,
+            Vec::new(),
+            Some(node(0, 10)),
+            |_, i| Ok(node(10 + i, 11 + i)),
+            |engine, nodes| {
+                spans.push(
+                    nodes
+                        .iter()
+                        .map(|n| n.receipt.before.height)
+                        .collect::<Vec<_>>(),
+                );
+                join(engine, nodes)
+            },
+            |_, _| Ok(()),
+        )?;
+        assert_eq!(spans.len(), 5);
+        assert_eq!(spans.last().unwrap(), &[0, 10, 14, 16]);
+        assert_eq!(root.receipt, node(0, 17).receipt);
+        Ok(())
+    }
+
+    #[test]
     fn restores_each_prefix_and_rejects_stale_or_corrupt_data() -> Result<()> {
         let name = format!(
             "doge-progress-{}-{:?}",
@@ -191,7 +225,7 @@ mod tests {
             let restored = load()?;
             let mut resumed_at = None;
             let out = ordered_tree(
-                &mut (),
+                &mut TestVerifier,
                 done,
                 restored,
                 None,
@@ -199,17 +233,27 @@ mod tests {
                     assert!(resumed_at.replace(j).is_none());
                     Ok(node(j, j + 1))
                 },
-                |_, nodes| {
-                    let receipts: Vec<_> = nodes.into_iter().map(|n| n.receipt).collect();
-                    let joined = Receipt::join(&receipts)?;
-                    Ok(node(joined.before.height, joined.after.height))
-                },
+                join,
                 |n, item| persist(&dir, n, item),
             )?;
             assert_eq!(resumed_at, Some(i));
             assert_eq!(out.receipt, node(0, done).receipt);
         }
-        assert_eq!(load()?.len(), 5);
+        let mut arities = Vec::new();
+        let root = ordered_tree(
+            &mut TestVerifier,
+            count,
+            load()?,
+            None,
+            |_, _| unreachable!(),
+            |engine, nodes| {
+                arities.push(nodes.len());
+                join(engine, nodes)
+            },
+            |_, _| unreachable!(),
+        )?;
+        assert_eq!(arities, [5]);
+        assert_eq!(root.receipt, node(0, count).receipt);
         assert!(restore(&dir, &inputs, count, Profile::Demo, &TestVerifier).is_err());
         assert!(restore(&dir, &inputs, count + 1, Profile::Mainnet, &TestVerifier).is_err());
         let path = slot(&dir, 0);
@@ -217,6 +261,11 @@ mod tests {
         let mut bad = good.clone();
         *bad.last_mut().unwrap() ^= 1;
         fs::write(&path, bad)?;
+        assert!(load().is_err());
+        let mut foreign = node(30, 31);
+        foreign.receipt.chain.bip34_height = 0;
+        foreign.proof = foreign.receipt.seal(TestVerifier.program()).to_vec();
+        persist(&dir, count, &foreign)?;
         assert!(load().is_err());
         fs::write(&path, good)?;
         fs::write(

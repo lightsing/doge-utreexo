@@ -16,9 +16,12 @@ case "${1:-}" in
     ;;
   *) echo 'usage: scripts/backend.sh openvm|sp1 build|prove|extend|verify|check ...
        scripts/backend.sh openvm|sp1 --progress DIR prove PROFILE INPUT NEW_DIR
-       scripts/backend.sh openvm|sp1 --json FILE verify|check PROFILE DIR
+       scripts/backend.sh openvm|sp1 --archive DIR prove PROFILE INPUT NEW_DIR
+       scripts/backend.sh openvm|sp1 --archive DIR extend PROFILE PREFIX INPUT NEW_DIR
+       scripts/backend.sh openvm|sp1 [--json FILE] verify|check|verify-archive PROFILE DIR
+       scripts/backend.sh openvm|sp1 join-archive PROFILE DIR NEW_DIR
        scripts/backend.sh openvm export-vk NEW_FILE
-       scripts/backend.sh openvm --trusted-vk FILE SHA256 verify|check ...' >&2
+       scripts/backend.sh openvm --trusted-vk FILE SHA256 verify|check|verify-archive ...' >&2
      exit 2;;
 esac
 backend=$1

@@ -6,6 +6,9 @@ license.workspace = true
 publish = false
 
 [dependencies]
+base64 = "0.23"
+serde_json = "1"
+ureq = { version = "3.4", default-features = false, features = ["rustls"] }
 doge-utreexo-core = { path = "../core" }
 doge-utreexo-driver = { path = "../driver" }
 hex = "0.4"

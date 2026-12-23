@@ -133,6 +133,29 @@ doge-utreexo prepare target/mainnet.bin mainnet target/mainnet-input
 
 For any other checkpoint, pass `--height H --tip HASH` to `scripts/core_blocks.py` and use `H@HASH` in the CLI, prover, and verifier.
 
+### 5. Stream witnesses from RPC into a prover
+
+Build the CLI and proving host from this checkout and set `DOGE_OPENVM_ELF` as above. For GPU proving, point `--prove` at a CUDA host with the new streaming commands. Replace the example URL with a Dogecoin Core endpoint serving historical raw blocks and JSON-RPC batches. Use HTTPS for remote nodes. HTTP is allowed on loopback. Omit the credential prompts and exports for anonymous endpoints. The CLI removes all three RPC variables from the child environment.
+
+```bash
+export DOGE_RPC_URL="https://example.org/"
+read -r -p 'RPC user > ' DOGE_RPC_USER
+read -r -s -p 'RPC password > ' DOGE_RPC_PASSWORD
+echo
+export DOGE_RPC_USER DOGE_RPC_PASSWORD
+mkdir -p target
+doge-utreexo prepare-rpc mainnet target/rpc-input \
+  --rpc-batch 32 --rpc-workers 3 \
+  --archive-every 1024 --max-witness-mb 30 \
+  --prove doge-openvm --archive target/rpc-tree --output target/rpc-bip34
+unset DOGE_RPC_USER DOGE_RPC_PASSWORD
+```
+
+- Omit `--prove`, `--archive` and `--output` to prepare inputs only. The four numbers shown are defaults. Workers fetch groups via `getblockhash` followed by `getblock(hash, 0)`. Use 1–128 blocks per RPC batch and 1–8 workers. Reduce the batch size for responses exceeding 64 MiB. HTTP 429, 5xx, timeout and network I/O failures get up to three retries.
+- The CLI checks the genesis and target hashes, prefetches concurrently and updates the forest in height order. Each completed logical leaf is signaled over a pipe to one persistent prover. Proving can start while the next leaf is being prepared. The last notification follows the final tip check and the `count` file. Budget disk for all witnesses, which are retained.
+- After an interruption, if `target/rpc-input/count` exists, run `doge-openvm --archive target/rpc-tree prove mainnet target/rpc-input target/rpc-bip34`. Otherwise repeat the RPC command with a fresh input directory and the same archive. This replays RPC from genesis and reuses verified archive nodes. The final output path must be new.
+- To extend, add `--after H --prefix PREFIX_DIR` and reuse an archive covering the prefix. The default in-memory producer still reads earlier blocks to rebuild the forest but only writes witnesses above H. For a two-block smoke test use `pair`, `--archive-every 1` and separate directories.
+
 ## Checkpoint selectors
 
 Use the same selector across witness preparation, proving, and verification:
@@ -140,11 +163,37 @@ Use the same selector across witness preparation, proving, and verification:
 | Selector | Meaning |
 | --- | --- |
 | `demo` / `pair` / `nested` / `spend` | Heights `1` / `2` / `4` / `168` from the bundled mainnet fixture |
-| `mainnet` | Mainnet BIP34 height `1,034,383` (requires external block archive) |
+| `mainnet` | Mainnet BIP34 height `1,034,383` (requires a block archive or RPC) |
 | `HEIGHT@HASH` | Any mainnet height and display-order 64-hex block hash |
 | `GENESIS:BIP34_HEIGHT/HEIGHT@HASH` | Custom chain (genesis hash, BIP34 height, target height and hash) |
 
-By default, batches cut after 128 blocks or 64 KB of raw block data (`--blocks-per-proof N` overrides this). On heavy blocks with OpenVM, keep each leaf batch witness below ~30 MB to stay safely under the guest bump allocator limit.
+## Dynamic batches and binary proof archives
+
+Build the CLI and host from this checkout. OpenVM can reuse the frozen Guest v1 ELF and trusted VK. This example uses the mainnet block file and the `RELEASE`, `DOGE_OPENVM_ELF` and `pin` values from above.
+
+```sh
+doge-utreexo prepare target/mainnet.bin mainnet target/tree-input \
+  --archive-every 1024 --max-witness-mb 30
+doge-openvm --archive target/tree prove mainnet target/tree-input target/bip34
+doge-openvm --trusted-vk "$RELEASE/keys/openvm.vk" "$pin" \
+  --json target/bip34.json verify-archive mainnet target/tree
+```
+
+- `--archive-every N` aligns logical leaves to multiples of N from genesis. N must be a positive power of two. One leaf may contain several proving batches. No batch crosses a leaf boundary. Pass `--archive DIR` at proving time to retain the tree. Older inputs without a recorded width must respect 1,024-block boundaries or be prepared again.
+- With `--archive-every`, the encoded `.witness` budget defaults to 30,000,000 bytes. Either `--max-witness-mb` or `--max-witness-bytes` also enables dynamic batching on its own. Add `--blocks-per-proof` to cap block count. A single block over budget fails with its height. Without dynamic batching the default remains 128 blocks or 64 KiB of raw block data.
+- The byte budget cannot guarantee that a batch fits in guest memory. On OpenVM guest exit code 1 for a multi-block job, the host replays both halves, checks the combined receipt commitment and retries recursively. Single blocks, joins and verification failures are never split.
+
+The archive pins the chain, program and leaf width in `index.json`. Each logical leaf, complete binary subtree and final partial leaf has a `final.proof` and `final.receipt.json`. For example, `0000001024-0000002048` covers blocks 1,025 through 2,048. Witnesses and internal batch proofs are excluded.
+
+Supply your own trusted `height` and `hash`. Every completed leaf boundary and every saved partial tip is queryable. Other heights need a new proof for the last interval. At height 7,168 the verifier reads three proofs covering 4,096, 2,048 and 1,024 blocks in order, checking state continuity and the selected checkpoint. Use `verify-archive` without a prover, or `join-archive` to produce a single proof. A single matching node is reused directly.
+
+```sh
+doge-openvm verify-archive "$height@$hash" target/tree
+doge-openvm join-archive "$height@$hash" target/tree target/history
+doge-openvm verify "$height@$hash" target/history
+```
+
+After interruption, rerun with the same archive and a fresh output path. Completed nodes are verified and reused. An unfinished leaf is recomputed. Use only one of `--progress` and `--archive`. For extension, prepare the suffix with the same N and `--after H`, then run `doge-openvm --archive DIR extend TARGET PREFIX INPUT NEW_OUT`. The archive must cover the existing prefix. Earlier partial tips are retained. Conflicting entries fail, so use a separate archive for each fork.
 
 ## Project layout
 

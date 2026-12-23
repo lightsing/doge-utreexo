@@ -3,7 +3,7 @@ use doge_utreexo_driver::{Engine, Result, run_with_args};
 use openvm_sdk::{
     DeferralInput, F, Sdk, StdIn, VmStarkProof,
     config::{AggregationSystemParams, AppConfig, default_system_params},
-    openvm_circuit::arch::instructions::exe::VmExe,
+    openvm_circuit::arch::{ExecutionError, instructions::exe::VmExe},
     prover::DeferralAggProver,
 };
 use openvm_sdk_config::{SdkVmConfig, deferral::SupportedDeferral};
@@ -145,7 +145,25 @@ impl OpenVm {
     }
 }
 
+fn guest_exit_one(error: &(dyn std::error::Error + 'static)) -> bool {
+    // OpenVM 2.1's bump allocator terminates with code 1. This code
+    // isn't unique to OOM, so the driver replays before bisecting.
+    let mut cause = Some(error);
+    while let Some(err) = cause {
+        if matches!(
+            err.downcast_ref::<ExecutionError>(),
+            Some(ExecutionError::FailedWithExitCode(1))
+        ) {
+            return true;
+        }
+        cause = err.source();
+    }
+    false
+}
 impl Engine for OpenVm {
+    fn can_split(&self, error: &(dyn std::error::Error + 'static)) -> bool {
+        guest_exit_one(error)
+    }
     fn program(&self) -> Program {
         self.program
     }
@@ -196,4 +214,20 @@ fn main() -> Result<()> {
         }),
         _ => run_with_args(&args, |_| OpenVm::setup()),
     }
+}
+
+#[test]
+fn only_retry_guest_exit_one_through_sdk_wrappers() {
+    use openvm_sdk::{SdkError, openvm_circuit::arch::VirtualMachineError};
+    for code in [1, 2] {
+        let failure = || VirtualMachineError::Execution(ExecutionError::FailedWithExitCode(code));
+        assert_eq!(
+            guest_exit_one(&SdkError::Other(failure().into())),
+            code == 1
+        );
+        assert_eq!(guest_exit_one(&SdkError::Vm(failure())), code == 1);
+    }
+    assert!(!guest_exit_one(&std::io::Error::other(
+        "program exit code 1"
+    )));
 }
