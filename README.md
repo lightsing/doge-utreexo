@@ -68,7 +68,6 @@ scripts/docker-build.sh --guest artifacts/openvm
 
 This exports `guest/openvm.elf`, `guest/source.tar.gz` and `SHA256SUMS` without compiling a host.
 See the [guest build instructions](backends/openvm/guest/README.md) to rebuild from the source archive or derive the VK.
-Existing Guest v1 proofs require the v1 identity. Keep the original key when verifying that archive.
 
 For the full release including the hosts and verification key, run
 

@@ -58,7 +58,30 @@ test("manual refresh bypasses cached tips and rejects incompatible archives", as
   }
 });
 
-test("the shipped worker accepts a real prefix and rejects altered data", async () => {
+test("only a missing index means no checkpoints have been published", async () => {
+  const original = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => new Response(null, { status: 404 });
+    assert.equal(await latestHeight(), 0);
+    assert.equal(await latestHeight(true), 0);
+    globalThis.fetch = async () => new Response(null, { status: 503 });
+    await assert.rejects(latestHeight(), /Unavailable/);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("the shipped verifier embeds the guest v1 key", async () => {
+  const module = await readFile(new URL("../site/assets/verify-v1.wasm", import.meta.url));
+  const key = await readFile(new URL("./guest-v1.vk", import.meta.url));
+  assert.ok(WebAssembly.validate(module));
+  assert.ok(module.includes(key));
+});
+
+test("the shipped worker accepts a real prefix and rejects altered data", async t => {
+  if (!process.env.PROOF_ARCHIVE && await latestHeight() < 10240) {
+    return t.skip("Requires a published prefix through 10,240");
+  }
   const replies = [];
   const original = globalThis.fetch;
   const fixtures = new Map();

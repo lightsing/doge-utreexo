@@ -10,7 +10,7 @@ use p3_field::PrimeField32;
 use std::cell::RefCell;
 
 const KEY: &[u8] = include_bytes!("../guest-v1.vk");
-const PIN: [u8; 32] = hex!("1f50e707484af3ea7a517b8627de4f15f0202ec4571b03f9494e09dad952dd46");
+const PIN: [u8; 32] = hex!("b496ab22f5c343cda76265a32504bccc81aa4073fe8e81b0e109c580d6633680");
 const TIPS: &[u8; 1012 * 32] = include_bytes!("../checkpoints.bin");
 const CAP: usize = 512 * 1024;
 thread_local! {

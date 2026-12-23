@@ -68,7 +68,6 @@ scripts/docker-build.sh --guest artifacts/openvm
 
 这条命令只生成 `guest/openvm.elf`、`guest/source.tar.gz` 和 `SHA256SUMS`，无需编译 Host。
 从源码包复现 ELF 或从完整仓库导出 VK 的步骤见 [guest 构建说明](backends/openvm/guest/README.md)。
-历史 Guest v1 证明仍需使用 v1 的程序标识和原验证密钥。
 
 需要 Host 和验证密钥时，运行完整构建。
 

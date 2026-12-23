@@ -13,6 +13,7 @@ const labels = {
     roots: "Forest roots", time: "Verify time", genesis: "Genesis", nearest: "Use height",
     idle: "Unchecked", busy: "Checking", success: "Verified", error: "Not verified",
     loading: "Loading published heights…",
+    empty: "No checkpoints published yet.",
     ready: "These intervals cover the checkpoint. Verify them here or open the files below.",
     progress: "Intervals verified", valid: "All intervals connect to genesis and match the pinned block hash.",
     unavailable: "Could not load the latest height. Retry or enter a known checkpoint.",
@@ -37,6 +38,7 @@ const labels = {
     roots: "森林根数", time: "验证用时", genesis: "创世块", nearest: "使用高度",
     idle: "待验证", busy: "验证中", success: "验证通过", error: "未通过验证",
     loading: "正在读取已发布高度…",
+    empty: "暂时还没有已发布的证明。",
     ready: "以下区间覆盖所选高度。可在本机验证，也可打开下方的证明和收据。",
     progress: "已验证区间", valid: "全部区间从创世块连续衔接，区块哈希与预置值一致。",
     unavailable: "无法获取最新高度，请重试或手动输入已知的归档高度。",
@@ -64,13 +66,14 @@ export function initExplorer(t, copyText) {
   const hash = el("trusted-hash");
   const ticket = initReceipt(str, copyText);
   el("printer-feed").onclick = () => el("lookup").requestSubmit();
-  let latest = 0, loading = false, worker, timer, result, failure, timings = [];
+  let latest = null, loading = false, worker, timer, result, failure, timings = [];
   const height = () => {
     const text = input.value.trim();
     return /^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(text) ? Number(text.replaceAll(",", "")) : 0;
   };
   const expected = () => hash.value.trim().toLowerCase();
   function problem(h) {
+    if (latest === 0) return "empty";
     if (!h) return "badHeight";
     if (h > BIP34) return "future";
     if (!isCheckpoint(h)) return "gap";
@@ -83,15 +86,15 @@ export function initExplorer(t, copyText) {
     const issue = problem(h);
     const parts = !issue ? intervals(h) : [];
     const error = failure || issue;
-    const phase = worker ? "busy" : result ? "success" : error && !loading ? "error" : "idle";
+    const phase = worker ? "busy" : result ? "success" : error && error !== "empty" && !loading ? "error" : "idle";
     el("latest").textContent = loading ? "…" : latest ? str("latest") + " " + num(latest) + " ↻" : str("reload");
     el("latest").disabled = loading;
     el("prev-height").setAttribute("aria-label", str("previous"));
     el("next-height").setAttribute("aria-label", str("next"));
-    el("prev-height").disabled = h <= WIDTH;
-    el("next-height").disabled = h >= (latest || BIP34);
+    el("prev-height").disabled = latest === 0 || h <= WIDTH;
+    el("next-height").disabled = latest === 0 || h >= (latest || BIP34);
     hash.placeholder = str("hex");
-    el("run-check").disabled = Boolean(worker) || loading;
+    el("run-check").disabled = Boolean(worker) || loading || latest === 0;
     el("run-check").textContent = str(worker ? "checking" : "run");
     el("coverage").textContent = h ? str("genesis") + " → " + num(h) : "MAINNET";
     const badge = el("check-badge");
@@ -157,9 +160,11 @@ export function initExplorer(t, copyText) {
     loading = true;
     reset();
     try {
-      latest = Math.max(latest, await latestHeight(force));
-      if (input.value === previous) input.value = latest;
+      const published = await latestHeight(force);
+      latest = published ? Math.max(latest, published) : 0;
+      if (input.value === previous) input.value = latest || "";
     } catch {
+      if (latest === 0) latest = null;
       failure = "unavailable";
     } finally {
       loading = false;

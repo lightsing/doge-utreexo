@@ -12,9 +12,7 @@ Open `http://127.0.0.1:8080/` in your browser.
 
 ## Mainnet proof explorer
 
-The public Guest v1 proofs have been withdrawn. The explorer is pinned to v1
-and has no public checkpoints while that archive is empty. When an archive
-is available, the page reads the highest published height from
+Open `#proofs` to look up a checkpoint. The page reads the highest published height from
 `guest-v1/mainnet/latest.json` in the proof repository.
 It derives the paths for the largest aligned intervals covering the prefix.
 A fresh Web Worker verifies each proof locally using the embedded OpenVM 2.1
@@ -56,14 +54,14 @@ the native dynamic loader is unavailable on WASI. No prover or guest is built.
 rustup target add wasm32-wasip1
 cargo build --locked --release --target wasm32-wasip1 --manifest-path pages/verifier/Cargo.toml
 cp pages/verifier/target/wasm32-wasip1/release/doge_web_verifier.wasm pages/site/assets/verify-v1.wasm
-PROOF_ARCHIVE=/path/to/saved-v1-archive node --test pages/verifier/test.mjs
+node --test pages/verifier/test.mjs
 ```
 
-Set `PROOF_ARCHIVE` to a saved v1 archive containing `mainnet/tree`.
+Set `PROOF_ARCHIVE` to a local v1 archive containing `mainnet/tree` for offline tests.
 The test suite checks real proofs through height 10,240, incorrect hashes,
 tampered inputs, missing files, and every supported prefix decomposition.
 
-The historical archive still uses the [v1 key](verifier/guest-v1.vk) pinned by the signed [guest-v1 tag](https://github.com/lightsing/doge-utreexo/tree/guest-v1).
+The [v1 key](verifier/guest-v1.vk) matches the signed [guest-v1 tag](https://github.com/lightsing/doge-utreexo/tree/guest-v1).
 Its SHA-256 pin is compiled into the Rust verifier. To reproduce the mainnet
 hash table independently, use `python3 pages/verifier/checkpoints.py /path/to/Dogecoin/blocks`.
 This walks back from the pinned BIP34 hash to mainnet genesis and records
