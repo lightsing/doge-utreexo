@@ -1,7 +1,7 @@
 //! Bounded, ordered prefetch of raw blocks from Dogecoin Core.
 use super::{Profile, Res};
 use base64::prelude::*;
-use doge_utreexo_core::{Hash, display, double};
+use doge_utreexo_core::{Hash, State, display, double};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, env, sync::mpsc, thread, time::Duration};
 
@@ -171,15 +171,26 @@ pub(super) struct Blocks {
 }
 
 impl Blocks {
-    pub fn new(profile: Profile, start: u32, batch: u32, parallel: u32) -> Res<Self> {
+    pub fn new(profile: Profile, state: &State, batch: u32, parallel: u32) -> Res<Self> {
         if !(1..=128).contains(&batch) || !(1..=8).contains(&parallel) {
             return Err("expected --rpc-batch 1..128 and --rpc-workers 1..8".into());
         }
         let client = Client::connect()?;
         let (end, tip) = profile.target();
-        if client.hashes([0, end].into_iter())? != [profile.chain().genesis, tip] {
-            return Err("RPC does not match selected genesis and target".into());
+        if state.height >= end {
+            return Err("checkpoint must precede target".into());
         }
+        // A pruned RPC peer may have only the header at the checkpoint.
+        let mut anchors = vec![0, end];
+        let mut expected = vec![profile.chain().genesis, tip];
+        if state.height > 0 {
+            anchors.push(state.height);
+            expected.push(state.tip);
+        }
+        if client.hashes(anchors.into_iter())? != expected {
+            return Err("RPC does not match selected genesis, target or forest checkpoint".into());
+        }
+        let start = state.height + 1;
         // Round-robin lanes and rendezvous channels bound memory even when
         // the first group is slow. Closing the receivers stops prefetch.
         let mut workers = Vec::new();

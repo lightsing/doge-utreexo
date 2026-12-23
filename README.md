@@ -171,7 +171,26 @@ target/debug/doge-utreexo forest-proof target/forest 2 \
 
 `forest-proof DIR H [LEAF_HASH ...]` reads the state after block H. Without leaves it returns the block hash, cumulative leaf count and roots. Supply one or more hex-encoded 32-byte leaf hashes to generate and check a Utreexo membership proof. The JSON includes `targets` and `siblings`. The example proves the only leaf of block 1 at height 2. For independent verification, compare the roots and leaf count with a trusted checkpoint or verified receipt.
 
-To extend a database, set `--after H` to its exact head. The chain parameters and the block hash at H must match. RPC fetches from H to check the boundary. File input skips the earlier records. The database can advance ahead of witness files and ZK proofs. Joining still requires a prefix proof through H. Each database tracks one append-only chain. Use a new directory for a fork.
+To extend a database, set `--after H` to its exact head. The chain parameters and block hash at H must match. RPC checks the genesis, checkpoint and target with `getblockhash` and requests raw blocks starting at H + 1. File input skips earlier records and checks the block at H. The database can advance ahead of witness files and ZK proofs. Joining still requires a prefix proof through H. Each database tracks one append-only chain. Use a new directory for a fork.
+
+### Resume from a compact snapshot
+
+With `--features history`, export the current database head in one read transaction. Keep a verified receipt for that same height. For example, after proving through BIP34, verify the proof with the pinned guest key and use its receipt to restore a new database on another host.
+
+```sh
+doge-utreexo snapshot export target/forest target/bip34.snapshot.zst
+doge-openvm --trusted-vk "$RELEASE/keys/openvm.vk" "$pin" verify mainnet target/bip34
+doge-utreexo snapshot verify target/bip34.snapshot.zst target/bip34/final.receipt.json
+doge-utreexo snapshot import target/bip34.snapshot.zst target/bip34/final.receipt.json target/restored
+doge-utreexo prepare-rpc "$height@$hash" target/next-input \
+  --forest-db target/restored --after 1034383
+```
+
+Set `height` and `hash` to a later checkpoint and configure RPC as in step 5. To continue the proof, keep the prefix proof and its archive. The snapshot holds the live UTXOs and forest shape. Historical membership queries on the restored database start at the snapshot height.
+
+`snapshot verify` recomputes the forest roots from the coins without creating a database. Import performs the same checks against the supplied receipt and publishes the new directory only on success. Both commands trust the receipt as input. Verify its proof separately or use an independently trusted checkpoint. Export and import require unused destination paths.
+
+The v1 format is a single Zstandard frame. The 104-byte header contains `DOGESNP1`, the genesis hash, BIP34 height, checkpoint height, tip hash, cumulative leaf count, empty-root bitmap and live UTXO count. Hashes use display order. Heights are little-endian u32 values and the three remaining integers are little-endian u64 values. Bit 0 of the bitmap denotes the largest peak. Nonempty trees follow in descending size, preorder and left child first. The topology uses one bit per node (0 branch, 1 leaf), least significant bit first, with zero padding in the final byte. Each live leaf then contributes its Postcard-encoded `Key` and `Coin` in traversal order. All hashes are recomputed on restore.
 
 ## Checkpoint selectors
 

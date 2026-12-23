@@ -9,6 +9,12 @@ use rustreexo_mdbx::Result as Res;
 use rustreexo_mdbx::{block_hash, with_block, with_forest_at};
 use std::path::Path;
 
+mod snapshot;
+
+pub fn snapshot(args: &[String]) -> rustreexo_mdbx::Result<()> {
+    snapshot::run(args)
+}
+
 const COINS: &str = "coins";
 const HEAD: &str = "head";
 const STATE: &[u8] = b"state-v1";
@@ -44,6 +50,30 @@ fn hash(node: Leaf) -> Result<Hash> {
     }
 }
 
+fn read_head(txn: &libmdbx::Transaction<'_, libmdbx::RO, NoWriteMap>) -> Res<(Chain, State)> {
+    let head = txn.open_table(Some(HEAD))?;
+    let data = txn
+        .get::<std::borrow::Cow<[u8]>>(&head, STATE)?
+        .ok_or("missing forest head")?;
+    // The v1 head contains at most 63 optional 32-byte roots.
+    if data.len() > 4096 {
+        return Err("oversize forest head".into());
+    }
+    let (chain, state): (Chain, State) = decode(&data)?;
+    state.check(chain.genesis)?;
+    let height = u64::from(state.height);
+    let coins = txn.open_table(Some(COINS))?;
+    if block_hash(txn, height)? != state.tip
+        || txn.table_stat(&coins)?.entries() as u64 != state.live_utxos
+        || !with_forest_at(txn, height, |f| {
+            Ok(f.leaves == state.num_leaves && roots(f.root_hashes()?)? == state.roots)
+        })?
+    {
+        return Err("inconsistent forest head".into());
+    }
+    Ok((chain, state))
+}
+
 impl Archive {
     pub fn open(path: &Path, chain: Chain, skip: u32) -> Res<(Self, State)> {
         let resume = path.try_exists()?;
@@ -62,28 +92,13 @@ impl Archive {
         )?;
         let state = if resume {
             let txn = db.begin_ro_txn()?;
-            let head = txn.open_table(Some(HEAD))?;
-            let data = txn
-                .get::<Vec<u8>>(&head, STATE)?
-                .ok_or("missing forest head")?;
-            let (stored, state): (Chain, State) = decode(&data)?;
+            let (stored, state) = read_head(&txn)?;
             if stored != chain || state.height != skip {
                 return Err(format!(
                     "forest requires the same chain and --after {}",
                     state.height
                 )
                 .into());
-            }
-            state.check(chain.genesis)?;
-            let height = u64::from(skip);
-            let coins = txn.open_table(Some(COINS))?;
-            if block_hash(&txn, height)? != state.tip
-                || txn.table_stat(&coins)?.entries() as u64 != state.live_utxos
-                || !with_forest_at(&txn, height, |f| {
-                    Ok(f.leaves == state.num_leaves && roots(f.root_hashes()?)? == state.roots)
-                })?
-            {
-                return Err("inconsistent forest head".into());
             }
             state
         } else {

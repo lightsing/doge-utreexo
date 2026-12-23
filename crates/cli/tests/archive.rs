@@ -469,3 +469,7 @@ fn reject_wrong_width_crossed_boundaries_and_invalid_retry_input() -> Result<()>
 #[cfg(unix)]
 #[path = "support/rpc.rs"]
 mod rpc;
+
+#[cfg(feature = "history")]
+#[path = "support/snapshot.rs"]
+mod snapshot;

@@ -6,12 +6,14 @@ license.workspace = true
 publish = false
 
 [features]
-history = ["dep:libmdbx", "dep:rustreexo-mdbx", "dep:forest-store"]
+history = ["dep:libmdbx", "dep:rustreexo-mdbx", "dep:forest-store", "dep:tempfile", "dep:zstd"]
 
 [dependencies]
 libmdbx = { version = "0.9", optional = true }
-rustreexo-mdbx = { git = "https://github.com/lightsing/rustreexo.git", rev = "2cdfebc56698c268cf50a00eaaa21886f7c30fd7", optional = true }
-forest-store = { package = "rustreexo", git = "https://github.com/lightsing/rustreexo.git", rev = "2cdfebc56698c268cf50a00eaaa21886f7c30fd7", optional = true }
+rustreexo-mdbx = { git = "https://github.com/lightsing/rustreexo.git", rev = "97967f82adf5a9df00f5047540d37a08801147cd", optional = true }
+forest-store = { package = "rustreexo", git = "https://github.com/lightsing/rustreexo.git", rev = "97967f82adf5a9df00f5047540d37a08801147cd", optional = true }
+tempfile = { version = "3.27", optional = true }
+zstd = { version = "0.13", optional = true }
 base64 = "0.23"
 serde_json = "1"
 ureq = { version = "3.4", default-features = false, features = ["rustls"] }

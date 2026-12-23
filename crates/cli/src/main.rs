@@ -220,8 +220,8 @@ fn prepare(
     let chain = profile.chain();
     let mut batch = Batch::new(chain, host.state.clone());
     let mut raw_bytes = 0usize;
-    let start = host.state.height;
-    for h in start..=end {
+    // The source has checked the checkpoint. Its first raw block extends it.
+    for h in host.state.height + 1..=end {
         // A failed setup or invalid prefix should also stop a long --after replay.
         if h.is_multiple_of(32)
             && let Some(p) = &mut prover
@@ -230,12 +230,6 @@ fn prepare(
         }
         let raw = next(h)?;
         let size = raw.len();
-        if h == start {
-            if display(double(&raw[..80])) != host.state.tip {
-                return Err("wrong genesis or forest checkpoint".into());
-            }
-            continue;
-        }
         if h == end && display(double(&raw[..80])) != tip {
             return Err("wrong terminal block hash".into());
         }
@@ -310,6 +304,17 @@ fn prepare(
 
 fn main() -> Res<()> {
     let args = env::args().skip(1).collect::<Vec<_>>();
+    if let [cmd, rest @ ..] = args.as_slice()
+        && cmd == "snapshot"
+    {
+        #[cfg(feature = "history")]
+        return history::snapshot(rest).map_err(|e| e as _);
+        #[cfg(not(feature = "history"))]
+        {
+            let _ = rest;
+            return Err("snapshot requires --features history".into());
+        }
+    }
     if let [cmd, dir, height, hashes @ ..] = args.as_slice()
         && cmd == "forest-proof"
     {
@@ -399,6 +404,12 @@ fn main() -> Res<()> {
     if rpc {
         batch.archive_every.get_or_insert(1024);
         let cmd = pipeline.command(name, dir, skip)?;
+        if skip > 0
+            && let Some(path) = forest_db
+            && !path.try_exists()?
+        {
+            return Err("RPC resume needs an existing --forest-db at --after height".into());
+        }
         if forest_db.is_some()
             && [pipeline.archive, pipeline.output, pipeline.prefix]
                 .into_iter()
@@ -410,7 +421,7 @@ fn main() -> Res<()> {
         let host = Producer::new(profile.chain(), forest_db, skip)?;
         let mut blocks = rpc::Blocks::new(
             profile,
-            host.state.height,
+            &host.state,
             rpc_batch.unwrap_or(32),
             workers.unwrap_or(3),
         )?;
@@ -429,6 +440,10 @@ fn main() -> Res<()> {
         let host = Producer::new(profile.chain(), forest_db, skip)?;
         for h in 0..host.state.height {
             archive_block(&mut source, h)?;
+        }
+        let checkpoint = archive_block(&mut source, host.state.height)?;
+        if display(double(&checkpoint[..80])) != host.state.tip {
+            return Err("wrong genesis or forest checkpoint".into());
         }
         prepare(
             |h| archive_block(&mut source, h),

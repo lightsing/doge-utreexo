@@ -78,14 +78,14 @@ fn serve(tmp: &Temp, mode: &'static str) -> Result<Command> {
                 let (hash, raw) = &blocks[h];
                 let value = if req["method"] == "getblockhash" {
                     assert_eq!(req["params"], json!([h]));
-                    if mode == "anchor" && h == 4 {
+                    if (mode == "anchor" && h == 4) || (mode == "stale" && h == 2) {
                         &blocks[0].0
                     } else {
                         hash
                     }
                 } else {
                     assert_eq!(req["params"], json!([hash, 0]));
-                    if mode == "resume" && h < 2 {
+                    if mode == "resume" && h <= 2 {
                         status = 400;
                     }
                     if h == 4 && mode == "gate" {
@@ -330,6 +330,21 @@ fn resume_forest_and_prove_spent_outputs() -> Result<()> {
         "1",
     ];
     tmp.prepare("memory", "spend", &flags)?;
+    let missing = serve(&tmp, "resume")?
+        .args(["spend", "unexpected-replay", "--forest-db", "missing"])
+        .args(flags)
+        .output()?;
+    assert!(!missing.status.success());
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("existing --forest-db"));
+    assert!(!tmp.0.join("missing").exists());
+    assert!(!tmp.0.join("unexpected-replay").exists());
+    let stale = serve(&tmp, "stale")?
+        .args(["spend", "stale", "--forest-db", "forest"])
+        .args(flags)
+        .output()?;
+    assert!(!stale.status.success());
+    assert!(String::from_utf8_lossy(&stale.stderr).contains("checkpoint"));
+    assert!(!tmp.0.join("stale").exists());
     let out = serve(&tmp, "resume")?
         .args([
             "spend",
