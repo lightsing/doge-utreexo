@@ -162,3 +162,9 @@ By default, batches cut after 128 blocks or 64 KB of raw block data (`--blocks-p
 - **No PoW or consensus validation**: the verifier supplies a consensus-accepted tip hash;
 - **No script execution or issuance checks**: assumed valid because the chosen block is on the consensus chain;
 - **No historical txid non-existence proofs**: handled via BIP34 plus the recorded `bip30_safe_until` bound.
+
+## License
+
+You may use doge-utreexo under either the [MIT License](LICENSE-MIT) or the [Apache License, Version 2.0](LICENSE-APACHE), at your option.
+
+Unless you explicitly state otherwise, any contribution you intentionally submit for inclusion in doge-utreexo, as defined in the Apache License, Version 2.0, is dual-licensed as above, without additional terms or conditions.

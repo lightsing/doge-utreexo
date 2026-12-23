@@ -7,3 +7,6 @@ exclude = [
     "backends/sp1/guest",
     "backends/sp1/host",
 ]
+
+[workspace.package]
+license = "MIT OR Apache-2.0"

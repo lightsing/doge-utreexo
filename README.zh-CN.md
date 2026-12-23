@@ -162,3 +162,9 @@ doge-utreexo prepare target/mainnet.bin mainnet target/mainnet-input
 - **不做 PoW / 共识规则验证**：调用方必须自己提供一个共识接受的区块哈希作为终点；
 - **不做脚本验签与通胀检查**：依赖共识链本身已经验证过区块合法性；
 - **不做历史 txid 查重**：通过记录 `bip30_safe_until` 配合 BIP34 处理。
+
+## 许可证
+
+你可以选择按 [MIT 许可证](LICENSE-MIT) 或 [Apache 许可证 2.0 版](LICENSE-APACHE) 使用 doge-utreexo。
+
+除非你明确另有声明，你有意提交给 doge-utreexo 的贡献（定义见 Apache 许可证 2.0 版）也采用上述双许可证，不附加其他条款或条件。
